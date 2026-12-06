@@ -17,6 +17,21 @@ import { WhatsAppIcon } from "@/app/icons";
 
 type Step = "cart" | "checkout" | "done";
 
+type Saved = Partial<Record<"customer_name" | "phone" | "email" | "city" | "address", string>>;
+const SAVED_KEY = "crj-customer";
+const loadSaved = (): Saved => {
+  try {
+    const o = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "{}");
+    const out: Saved = {};
+    (["customer_name", "phone", "email", "city", "address"] as const).forEach((k) => {
+      if (typeof o?.[k] === "string" && o[k].trim()) out[k] = o[k].slice(0, 200);
+    });
+    return out;
+  } catch {
+    return {};
+  }
+};
+
 const empty = { customer_name: "", email: "", phone: "", address: "", city: "", notes: "" };
 
 type Line = { name: string; price: number; qty: number };
@@ -37,6 +52,53 @@ export default function CartDrawer() {
   const [notices, setNotices] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const site = useSiteSettings();
+
+  // Datos del cliente recordados en este dispositivo: aparecen escritos como sugerencia y se borran al tocar el campo.
+  const [saved, setSaved] = useState<Saved>({});
+  const [pristine, setPristine] = useState<Record<string, boolean>>({});
+  const applySaved = (s: Saved) => {
+    setSaved(s);
+    setForm((f) => ({ ...f, ...s }));
+    setPristine(Object.fromEntries(Object.entries(s).filter(([, v]) => v).map(([k]) => [k, true])));
+    setShip(Boolean(s.city && s.address));
+  };
+  useEffect(() => {
+    applySaved(loadSaved());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const forgetSaved = () => {
+    try {
+      localStorage.removeItem(SAVED_KEY);
+    } catch {
+      /* sin almacenamiento */
+    }
+    setSaved({});
+    setPristine({});
+    setForm((f) => ({ ...f, customer_name: "", phone: "", email: "", city: "", address: "" }));
+    setShip(false);
+  };
+  /** Props de un campo con sugerencia: se ve tenue; al tocarlo se vacía; si lo dejas vacío, vuelve la sugerencia. */
+  const fp = (f: keyof Saved) => ({
+    value: form[f],
+    className: `input ${pristine[f] ? "!text-white/40 italic" : ""}`,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      setForm((p) => ({ ...p, [f]: e.target.value }));
+      setPristine((p) => ({ ...p, [f]: false }));
+    },
+    onFocus: () => {
+      if (pristine[f]) {
+        setForm((p) => ({ ...p, [f]: "" }));
+        setPristine((p) => ({ ...p, [f]: false }));
+      }
+    },
+    onBlur: () => {
+      const s = saved[f];
+      if (s && !form[f].trim()) {
+        setForm((p) => ({ ...p, [f]: s }));
+        setPristine((p) => ({ ...p, [f]: true }));
+      }
+    },
+  });
 
   // Si el cliente vuelve a agregar piezas, se deja atrás la pantalla del pedido anterior.
   useEffect(() => {
@@ -137,8 +199,21 @@ export default function CartDrawer() {
       const result = await placeOrder();
       setPlaced({ ...result, customer: customerData() });
       clear();
+      // Se recuerdan los datos (solo en este dispositivo) para el próximo pedido.
+      const cd = customerData();
+      const next: Saved = { ...loadSaved(), customer_name: cd.customer_name, phone: cd.phone };
+      if (cd.city && cd.address) {
+        next.city = cd.city;
+        next.address = cd.address;
+        if (cd.email) next.email = cd.email;
+      }
+      try {
+        localStorage.setItem(SAVED_KEY, JSON.stringify(next));
+      } catch {
+        /* sin almacenamiento */
+      }
       setForm(empty);
-      setShip(false);
+      applySaved(next);
       setStep("done");
     } catch (err) {
       const text = err instanceof Error ? err.message : "";
@@ -225,45 +300,45 @@ export default function CartDrawer() {
                             const variant = findVariant(product, item.variant_id);
                             const key = lineKey(item);
                             return (
-                              <motion.li
-                                key={key}
-                                layout
-                                initial={{ opacity: 0, x: 40 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: 60, height: 0, marginBottom: 0 }}
-                                className="flex gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-3"
-                              >
-                                <SafeImage src={variantImages(product, variant)[0] ?? product.image_url} alt={product.name} className="h-24 w-24 shrink-0 rounded-xl object-cover" />
-                                <div className="flex min-w-0 flex-1 flex-col justify-between">
-                                  <div>
-                                    <p className="truncate font-serif text-lg">{product.name}</p>
-                                    {variant && (
-                                      <p className="flex items-center gap-1.5 text-xs text-white/55">
-                                        {variant.color && <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/30" style={{ background: variant.color }} />}
-                                        {product.variant_label || "Color"}: {variant.name}
-                                      </p>
-                                    )}
-                                    <p className="text-sm text-gold-300">
-                                      {formatCOP(priceOf(product, variant))}
-                                      {onSale(product) && <span className="ml-2 text-xs text-white/35 line-through">{formatCOP(listPrice(product, variant))}</span>}
+                            <motion.li
+                              key={key}
+                              layout
+                              initial={{ opacity: 0, x: 40 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: 60, height: 0, marginBottom: 0 }}
+                              className="flex gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-3"
+                            >
+                              <SafeImage src={variantImages(product, variant)[0] ?? product.image_url} alt={product.name} className="h-24 w-24 shrink-0 rounded-xl object-cover" />
+                              <div className="flex min-w-0 flex-1 flex-col justify-between">
+                                <div>
+                                  <p className="truncate font-serif text-lg">{product.name}</p>
+                                  {variant && (
+                                    <p className="flex items-center gap-1.5 text-xs text-white/55">
+                                      {variant.color && <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/30" style={{ background: variant.color }} />}
+                                      {product.variant_label || "Color"}: {variant.name}
                                     </p>
-                                  </div>
-                                  <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3 rounded-full border border-white/10 px-2 py-1">
-                                      <button onClick={() => setQty(key, qty - 1)} aria-label="Menos" className="rounded-full p-1 hover:bg-white/10">
-                                        <Minus className="h-3.5 w-3.5" />
-                                      </button>
-                                      <span className="w-4 text-center text-sm">{qty}</span>
-                                      <button onClick={() => setQty(key, qty + 1)} aria-label="Más" className="rounded-full p-1 hover:bg-white/10">
-                                        <Plus className="h-3.5 w-3.5" />
-                                      </button>
-                                    </div>
-                                    <button onClick={() => remove(key)} aria-label="Quitar" className="rounded-full p-2 text-white/40 transition hover:text-rose-gold">
-                                      <Trash2 className="h-4 w-4" />
+                                  )}
+                                  <p className="text-sm text-gold-300">
+                                    {formatCOP(priceOf(product, variant))}
+                                    {onSale(product) && <span className="ml-2 text-xs text-white/35 line-through">{formatCOP(listPrice(product, variant))}</span>}
+                                  </p>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3 rounded-full border border-white/10 px-2 py-1">
+                                    <button onClick={() => setQty(key, qty - 1)} aria-label="Menos" className="rounded-full p-1 hover:bg-white/10">
+                                      <Minus className="h-3.5 w-3.5" />
+                                    </button>
+                                    <span className="w-4 text-center text-sm">{qty}</span>
+                                    <button onClick={() => setQty(key, qty + 1)} aria-label="Más" className="rounded-full p-1 hover:bg-white/10">
+                                      <Plus className="h-3.5 w-3.5" />
                                     </button>
                                   </div>
+                                  <button onClick={() => remove(key)} aria-label="Quitar" className="rounded-full p-2 text-white/40 transition hover:text-rose-gold">
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
                                 </div>
-                              </motion.li>
+                              </div>
+                            </motion.li>
                             );
                           })}
                         </AnimatePresence>
@@ -282,34 +357,43 @@ export default function CartDrawer() {
                     exit={{ opacity: 0, x: 30 }}
                     className="space-y-4 p-6"
                   >
-                    <input required className="input" placeholder="Nombre completo" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} />
-                    <input required className="input" placeholder="Teléfono / WhatsApp" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-                    
+{/* {Object.keys(saved).length > 0 && (
+  <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-gold-400/20 bg-gold-400/5 px-3 py-2 text-xs text-white/55">
+    <span>Usamos los datos de tu último pedido. Toca un campo para escribir otros.</span>
+    <button type="button" onClick={forgetSaved} className="text-gold-300 underline-offset-2 hover:underline">
+      Borrar datos guardados
+    </button>
+  </p>
+)} */}
+                    <input required placeholder="Nombre completo" autoComplete="off" {...fp("customer_name")} />
+                    <input required placeholder="Teléfono / WhatsApp" autoComplete="off" {...fp("phone")} />
+
                     <textarea rows={3} className="input resize-none" placeholder="Notas (grabado, talla, regalo...)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-                    
+
                     {/* Datos de envío: opcionales. Al activar la casilla aparecen debajo. */}
                     <label className="flex cursor-pointer items-center gap-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold-300/50">
-                      <input
-                        type="checkbox"
-                        checked={ship}
-                        onChange={(e) => setShip(e.target.checked)}
-                        className="peer sr-only"
-                      />
+  <input
+    type="checkbox"
+    checked={ship}
+    onChange={(e) => setShip(e.target.checked)}
+    className="peer sr-only"
+  />
 
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${ship
-                          ? "border-gold-300 bg-gold-300 text-ink-950"
-                          : "border-white/30"
-                          }`}
-                      >
-                        {ship && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-                      </span>
+  <span
+    aria-hidden="true"
+    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+      ship
+        ? "border-gold-300 bg-gold-300 text-ink-950"
+        : "border-white/30"
+    }`}
+  >
+    {ship && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+  </span>
 
-                      <span className="text-sm text-white">
-                        Ingresar datos de envío
-                      </span>
-                    </label>
+  <span className="text-sm text-white">
+    Ingresar datos de envío
+  </span>
+</label>
 
                     <AnimatePresence initial={false}>
                       {ship && (
@@ -323,16 +407,14 @@ export default function CartDrawer() {
                         >
                           <div className="space-y-4 pb-1">
                             <div className="grid grid-cols-2 gap-4">
-                              <input required className="input" placeholder="Ciudad" autoComplete="address-level2" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-                              <input required className="input" placeholder="Dirección" autoComplete="street-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                              <input required placeholder="Ciudad" autoComplete="off" {...fp("city")} />
+                              <input required placeholder="Dirección" autoComplete="off" {...fp("address")} />
                             </div>
-                            <input type="email" className="input" placeholder="Correo electrónico (opcional)" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                            <input type="email" placeholder="Correo electrónico (opcional)" autoComplete="off" {...fp("email")} />
                           </div>
                         </motion.div>
                       )}
                     </AnimatePresence>
-
-
                     <p className="text-xs text-white/40">
                       Tu pedido queda registrado en nuestro sistema. Después podrás enviarlo también por WhatsApp (opcional) para agilizar la confirmación del pago y el envío asegurado.
                     </p>
