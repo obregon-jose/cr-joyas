@@ -6,12 +6,16 @@ type Customer = {
   customer_name: string;
   phone: string;
   email?: string;
-  city: string;
-  address: string;
+  // Opcionales: vacíos cuando el cliente no activó "Ingresar datos de envío".
+  city?: string;
+  address?: string;
   notes?: string | null;
 };
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** ¿El pedido trae datos de envío? (sin ellos, la entrega se coordina con el cliente) */
+export const hasShipping = (c: Pick<Customer, "city" | "address">) => !!(c.address?.trim() && c.city?.trim());
 
 function itemsBlock(items: Line[]) {
   const pieces = items.reduce((s, i) => s + i.qty, 0);
@@ -38,9 +42,8 @@ export function buildOrderMessage(o: {
     "*Cliente*",
     `Nombre: ${c.customer_name}`,
     `Teléfono: ${c.phone}`,
-    ...(c.email ? [`Correo: ${c.email}`] : []),
-    `Ciudad: ${c.city}`,
-    `Dirección: ${c.address}`,
+    ...(c.email?.trim() ? [`Correo: ${c.email.trim()}`] : []),
+    ...(hasShipping(c) ? [`Ciudad: ${c.city!.trim()}`, `Dirección: ${c.address!.trim()}`] : ["Entrega: a coordinar (sin datos de envío)"]),
     "",
     `*${plural(pieces, "Pieza solicitada", "Piezas solicitadas")}* (${pieces})`,
     lines,
@@ -63,6 +66,7 @@ export function buildCustomerMessage(o: {
 }) {
   const { pieces, lines } = itemsBlock(o.items);
   const first = o.customer.customer_name.trim().split(/\s+/)[0] || "";
+  const ship = hasShipping(o.customer);
   return [
     `Hola${first ? ` ${first}` : ""}, te escribimos de ${o.brand} por tu pedido${o.number ? ` #${o.number}` : ""}.`,
     "",
@@ -71,9 +75,10 @@ export function buildCustomerMessage(o: {
     "",
     `*Total: ${formatCOP(o.total)}*`,
     "",
-    `Envío a: ${o.customer.address}, ${o.customer.city}`,
-    "",
-    "¿Confirmamos estos datos para coordinar el pago y el envío?",
+    ...(ship ? [`Envío a: ${o.customer.address!.trim()}, ${o.customer.city!.trim()}`, ""] : []),
+    ship
+      ? "¿Confirmamos estos datos para coordinar el pago y el envío?"
+      : "¿Cómo prefieres coordinar el pago y la entrega de tu pedido?",
   ].join("\n");
 }
 

@@ -31,6 +31,7 @@ export default function CartDrawer() {
   const { items, open, setOpen, total, remove, setQty, clear, validate, checkoutRequested, clearCheckoutRequest } = useCart();
   const [step, setStep] = useState<Step>("cart");
   const [form, setForm] = useState(empty);
+  const [ship, setShip] = useState(false); // "Ingresar datos de envío": por defecto apagado
   const [sending, setSending] = useState(false);
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [notices, setNotices] = useState<string[]>([]);
@@ -84,19 +85,28 @@ export default function CartDrawer() {
 
   const close = () => setOpen(false);
 
+  // Datos del cliente tal como se envían: sin la casilla de envío, correo, ciudad y dirección van vacíos.
+  const customerData = (): typeof empty => ({
+    ...form,
+    email: ship ? form.email.trim() : "",
+    city: ship ? form.city.trim() : "",
+    address: ship ? form.address.trim() : "",
+  });
+
   // Guarda el pedido. El servidor (create_order, migración 007) calcula precios y total.
   const placeOrder = async (): Promise<Omit<PlacedOrder, "customer">> => {
     if (!supabase) {
       await new Promise((r) => setTimeout(r, 1200)); // modo demo sin Supabase
       return { number: null, total, items: items.map((i) => { const v = findVariant(i.product, i.variant_id); return { name: v ? `${i.product.name} (${v.name})` : i.product.name, price: priceOf(i.product, v), qty: i.qty }; }) };
     }
+    const f = customerData();
     const { data, error: err } = await supabase.rpc("create_order", {
-      p_name: form.customer_name,
-      p_email: form.email,
-      p_phone: form.phone,
-      p_address: form.address,
-      p_city: form.city,
-      p_notes: form.notes,
+      p_name: f.customer_name,
+      p_email: f.email,
+      p_phone: f.phone,
+      p_address: f.address,
+      p_city: f.city,
+      p_notes: f.notes,
       p_items: items.map((i) => ({ id: String(i.product.id), variant_id: i.variant_id ?? undefined, qty: i.qty })),
       p_device: getDeviceId(), // identifica este dispositivo para habilitarle las reseñas
     });
@@ -108,7 +118,7 @@ export default function CartDrawer() {
     const missing = err && (err.code === "PGRST202" || err.code === "42883" || /create_order|schema cache/i.test(err.message));
     if (!missing) throw new Error(err?.message ?? "Error al registrar el pedido");
     const lines = items.map((i) => { const v = findVariant(i.product, i.variant_id); return { id: i.product.id, name: v ? `${i.product.name} (${v.name})` : i.product.name, price: priceOf(i.product, v), qty: i.qty }; });
-    const { error: insErr } = await supabase.from("orders").insert({ ...form, items: lines, total });
+    const { error: insErr } = await supabase.from("orders").insert({ ...f, items: lines, total });
     if (insErr) throw insErr;
     return { number: null, total, items: lines };
   };
@@ -125,15 +135,16 @@ export default function CartDrawer() {
         return;
       }
       const result = await placeOrder();
-      setPlaced({ ...result, customer: form });
+      setPlaced({ ...result, customer: customerData() });
       clear();
       setForm(empty);
+      setShip(false);
       setStep("done");
     } catch (err) {
       const text = err instanceof Error ? err.message : "";
       // Los mensajes del servidor (sin stock, pieza no disponible) son claros para el cliente.
       toast.error(
-        /stock|disponible|carrito|Cantidad|Faltan/i.test(text)
+        /stock|disponible|carrito|Cantidad|Faltan|correo|teléfono/i.test(text)
           ? text
           : "No pudimos registrar tu pedido. Inténtalo de nuevo."
       );
@@ -214,45 +225,45 @@ export default function CartDrawer() {
                             const variant = findVariant(product, item.variant_id);
                             const key = lineKey(item);
                             return (
-                            <motion.li
-                              key={key}
-                              layout
-                              initial={{ opacity: 0, x: 40 }}
-                              animate={{ opacity: 1, x: 0 }}
-                              exit={{ opacity: 0, x: 60, height: 0, marginBottom: 0 }}
-                              className="flex gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-3"
-                            >
-                              <SafeImage src={variantImages(product, variant)[0] ?? product.image_url} alt={product.name} className="h-24 w-24 shrink-0 rounded-xl object-cover" />
-                              <div className="flex min-w-0 flex-1 flex-col justify-between">
-                                <div>
-                                  <p className="truncate font-serif text-lg">{product.name}</p>
-                                  {variant && (
-                                    <p className="flex items-center gap-1.5 text-xs text-white/55">
-                                      {variant.color && <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/30" style={{ background: variant.color }} />}
-                                      {product.variant_label || "Color"}: {variant.name}
+                              <motion.li
+                                key={key}
+                                layout
+                                initial={{ opacity: 0, x: 40 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={{ opacity: 0, x: 60, height: 0, marginBottom: 0 }}
+                                className="flex gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-3"
+                              >
+                                <SafeImage src={variantImages(product, variant)[0] ?? product.image_url} alt={product.name} className="h-24 w-24 shrink-0 rounded-xl object-cover" />
+                                <div className="flex min-w-0 flex-1 flex-col justify-between">
+                                  <div>
+                                    <p className="truncate font-serif text-lg">{product.name}</p>
+                                    {variant && (
+                                      <p className="flex items-center gap-1.5 text-xs text-white/55">
+                                        {variant.color && <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/30" style={{ background: variant.color }} />}
+                                        {product.variant_label || "Color"}: {variant.name}
+                                      </p>
+                                    )}
+                                    <p className="text-sm text-gold-300">
+                                      {formatCOP(priceOf(product, variant))}
+                                      {onSale(product) && <span className="ml-2 text-xs text-white/35 line-through">{formatCOP(listPrice(product, variant))}</span>}
                                     </p>
-                                  )}
-                                  <p className="text-sm text-gold-300">
-                                    {formatCOP(priceOf(product, variant))}
-                                    {onSale(product) && <span className="ml-2 text-xs text-white/35 line-through">{formatCOP(listPrice(product, variant))}</span>}
-                                  </p>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-3 rounded-full border border-white/10 px-2 py-1">
-                                    <button onClick={() => setQty(key, qty - 1)} aria-label="Menos" className="rounded-full p-1 hover:bg-white/10">
-                                      <Minus className="h-3.5 w-3.5" />
-                                    </button>
-                                    <span className="w-4 text-center text-sm">{qty}</span>
-                                    <button onClick={() => setQty(key, qty + 1)} aria-label="Más" className="rounded-full p-1 hover:bg-white/10">
-                                      <Plus className="h-3.5 w-3.5" />
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3 rounded-full border border-white/10 px-2 py-1">
+                                      <button onClick={() => setQty(key, qty - 1)} aria-label="Menos" className="rounded-full p-1 hover:bg-white/10">
+                                        <Minus className="h-3.5 w-3.5" />
+                                      </button>
+                                      <span className="w-4 text-center text-sm">{qty}</span>
+                                      <button onClick={() => setQty(key, qty + 1)} aria-label="Más" className="rounded-full p-1 hover:bg-white/10">
+                                        <Plus className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                    <button onClick={() => remove(key)} aria-label="Quitar" className="rounded-full p-2 text-white/40 transition hover:text-rose-gold">
+                                      <Trash2 className="h-4 w-4" />
                                     </button>
                                   </div>
-                                  <button onClick={() => remove(key)} aria-label="Quitar" className="rounded-full p-2 text-white/40 transition hover:text-rose-gold">
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
                                 </div>
-                              </div>
-                            </motion.li>
+                              </motion.li>
                             );
                           })}
                         </AnimatePresence>
@@ -272,12 +283,53 @@ export default function CartDrawer() {
                     className="space-y-4 p-6"
                   >
                     <input required className="input" placeholder="Nombre completo" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} />
-                    <input required type="email" className="input" placeholder="Correo electrónico" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
                     <input required className="input" placeholder="Teléfono / WhatsApp" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-                    <div className="grid grid-cols-2 gap-4">
-                      <input required className="input" placeholder="Ciudad" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-                      <input required className="input" placeholder="Dirección" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-                    </div>
+
+                    {/* Datos de envío: opcionales. Al activar la casilla aparecen debajo. */}
+                    <label className="flex cursor-pointer items-center gap-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold-300/50">
+                      <input
+                        type="checkbox"
+                        checked={ship}
+                        onChange={(e) => setShip(e.target.checked)}
+                        className="peer sr-only"
+                      />
+
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${ship
+                            ? "border-gold-300 bg-gold-300 text-ink-950"
+                            : "border-white/30"
+                          }`}
+                      >
+                        {ship && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                      </span>
+
+                      <span className="text-sm text-white">
+                        Ingresar datos de envío
+                      </span>
+                    </label>
+
+                    <AnimatePresence initial={false}>
+                      {ship && (
+                        <motion.div
+                          key="ship"
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.25 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="space-y-4 pb-1">
+                            <div className="grid grid-cols-2 gap-4">
+                              <input required className="input" placeholder="Ciudad" autoComplete="address-level2" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+                              <input required className="input" placeholder="Dirección" autoComplete="street-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                            </div>
+                            <input type="email" className="input" placeholder="Correo electrónico (opcional)" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
                     <textarea rows={3} className="input resize-none" placeholder="Notas (grabado, talla, regalo...)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
                     <p className="text-xs text-white/40">
                       Tu pedido queda registrado en nuestro sistema. Después podrás enviarlo también por WhatsApp (opcional) para agilizar la confirmación del pago y el envío asegurado.
