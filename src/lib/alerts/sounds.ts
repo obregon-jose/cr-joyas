@@ -42,16 +42,58 @@ export function soundById(id: string | null | undefined): SoundDef {
   return SOUNDS.find((s) => s.id === id) ?? SOUNDS[0];
 }
 
+// Los navegadores bloquean el audio hasta que la persona toca la página. Se usa UN solo contexto,
+// que se "desbloquea" con el primer toque, clic o tecla; así los avisos posteriores sí suenan.
+let shared: AudioContext | null = null;
+
+function getCtx(): AudioContext | null {
+  if (shared) return shared;
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    shared = new AC();
+  } catch {
+    shared = null;
+  }
+  return shared;
+}
+
+/** Llamar una vez al cargar el sitio: prepara el audio para el primer gesto de la persona. */
+export function armAudioUnlock() {
+  if (typeof window === "undefined") return () => {};
+  const events = ["pointerdown", "touchend", "keydown", "click"] as const;
+  const unlock = () => {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const done = () => {
+      if (ctx.state === "running") events.forEach((e) => window.removeEventListener(e, unlock, true));
+    };
+    try {
+      // Un instante de silencio: en iPhone/Safari es lo que termina de habilitar el audio.
+      const b = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = b;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      /* ignorado */
+    }
+    ctx.resume().then(done, () => {});
+  };
+  events.forEach((e) => window.addEventListener(e, unlock, true));
+  return () => events.forEach((e) => window.removeEventListener(e, unlock, true));
+}
+
 /** Reproduce un sonido a un volumen de 0 a 100. Si el navegador aún no permite audio, no hace nada. */
 export function playSound(id: string, volume: number) {
   const def = SOUNDS.find((s) => s.id === id);
   if (!def || def.notes.length === 0 || volume <= 0) return;
-  try {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AC();
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const run = () => {
+    if (ctx.state !== "running") return;
     const t0 = ctx.currentTime;
-    const peak = 0.3 * Math.min(100, volume) / 100;
-    let end = 0;
+    const peak = (0.45 * Math.min(100, volume)) / 100;
     def.notes.forEach((n) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
@@ -65,10 +107,22 @@ export function playSound(id: string, volume: number) {
       o.connect(g).connect(ctx.destination);
       o.start(t0 + n.at);
       o.stop(t0 + n.at + n.d + 0.05);
-      end = Math.max(end, n.at + n.d);
     });
-    window.setTimeout(() => ctx.close(), (end + 0.5) * 1000);
-  } catch {
-    /* sin audio disponible */
+  };
+
+  if (ctx.state === "running") {
+    run();
+    return;
   }
+  // Contexto dormido: se intenta despertarlo; si el navegador no lo permite en 0,3 s, se omite
+  // (así un sonido viejo no suena de golpe cuando la persona toque la pantalla).
+  let late = false;
+  const t = window.setTimeout(() => (late = true), 300);
+  ctx
+    .resume()
+    .then(() => {
+      window.clearTimeout(t);
+      if (!late) run();
+    })
+    .catch(() => window.clearTimeout(t));
 }

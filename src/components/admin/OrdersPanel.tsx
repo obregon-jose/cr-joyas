@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Clock, Loader2, MapPin, Search, Star, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "@/lib/ui/toast";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/format";
 import { Order } from "@/lib/types";
 import { waLink } from "@/lib/site/site-settings";
-import { buildCustomerMessage, buildReviewMessage, hasShipping, phoneToWa } from "@/lib/cart/order-message";
+import { buildCustomerMessage, buildReviewMessage, buildStatusMessage, hasShipping, phoneToWa } from "@/lib/cart/order-message";
 import { WhatsAppIcon } from "@/app/icons";
 
 // Pestaña "Pedidos": lista con filtros, fecha y hora de cada pedido, detalle, nota interna,
@@ -86,6 +86,31 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
   const [open, setOpen] = useState<string | null>(null); // pedido con el detalle abierto
   const [busy, setBusy] = useState<string | null>(null); // pedido que se está modificando
   const [notes, setNotes] = useState<Record<string, string>>({}); // notas internas en edición
+
+  // Reseñas por pedido: sirven para ocultar los botones de un pedido entregado que ya fue reseñado.
+  const [revMap, setRevMap] = useState<Record<string, string[]>>({});
+  const loadReviews = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase.from("reviews").select("order_id,product_id").not("order_id", "is", null).limit(2000);
+    if (error || !data) return;
+    const m: Record<string, string[]> = {};
+    (data as { order_id: string; product_id: string | null }[]).forEach((r) => {
+      (m[r.order_id] ??= []).push(String(r.product_id ?? ""));
+    });
+    setRevMap(m);
+  }, []);
+  useEffect(() => {
+    loadReviews();
+    window.addEventListener("crj-orders-live", loadReviews);
+    return () => window.removeEventListener("crj-orders-live", loadReviews);
+  }, [loadReviews, rows.length]);
+  /** Un pedido está reseñado cuando todas sus piezas tienen reseña. */
+  const isReviewed = (o: Row, items: Item[]) => {
+    const got = revMap[o.id];
+    if (!got || got.length === 0) return false;
+    const ids = items.map((i) => (i as Item & { id?: string }).id).filter(Boolean) as string[];
+    return ids.length === 0 ? true : ids.every((id) => got.includes(id));
+  };
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: rows.length };
@@ -214,6 +239,12 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
           const ship = hasShipping(o);
           const noteText = notes[o.id] ?? o.admin_note ?? "";
           const working = busy === o.id;
+          const reviewed = st === "entregado" && isReviewed(o, items);
+          const askReview = st === "entregado" && !reviewed;
+          const waMessage =
+            st === "pagado" || st === "enviado"
+              ? buildStatusMessage({ status: st, number: o.order_number, brand, customer: o })
+              : buildCustomerMessage({ number: o.order_number, brand, customer: o, items, total: o.total });
           return (
             <article key={o.id} className={`rounded-2xl border bg-ink-900 transition ${isOpen ? "border-gold-300/30" : "border-white/5"} ${st === "cancelado" ? "opacity-70" : ""}`}>
               {/* Encabezado: siempre visible */}
@@ -282,33 +313,38 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
                     </div>
                   </>
                 )}
-                <div className="ml-auto flex items-center gap-2">
-                  <a
-                    href={waLink(phoneToWa(o.phone), buildCustomerMessage({ number: o.order_number, brand, customer: o, items, total: o.total }))}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Escribir al cliente por WhatsApp"
-                    aria-label="WhatsApp"
-                    className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 p-2.5 text-xs uppercase tracking-widest text-gold-200 transition hover:border-gold-300 sm:px-4"
-                  >
-                    <WhatsAppIcon className="h-4 w-4" /> <span className="hidden sm:inline">WhatsApp</span>
-                  </a>
-                  {["pagado", "enviado", "entregado"].includes(st) && o.order_number ? (
-                    <a
-                      href={waLink(
-                        phoneToWa(o.phone),
-                        buildReviewMessage({ number: o.order_number, brand, customer: o, link: `${window.location.origin}/?resena=${o.order_number}#testimonios` })
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Agradecer la compra e invitar a dejar una reseña"
-                      aria-label="Pedir reseña"
-                      className="inline-flex items-center gap-2 rounded-full border border-white/15 p-2.5 text-xs uppercase tracking-widest text-white/70 transition hover:border-gold-300 hover:text-gold-200 sm:px-4"
-                    >
-                      <Star className="h-4 w-4" /> <span className="hidden sm:inline">Pedir reseña</span>
-                    </a>
-                  ) : null}
-                </div>
+                {/* Entregado y ya reseñado: no queda nada que pedir, los botones se ocultan. */}
+                {!reviewed && st !== "cancelado" && (
+                  <div className="ml-auto flex items-center gap-2">
+                    {!askReview && (
+                      <a
+                        href={waLink(phoneToWa(o.phone), waMessage)}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={st === "pagado" ? "Avisar al cliente que su pago está confirmado" : st === "enviado" ? "Avisar al cliente que su pedido va en camino" : "Escribir al cliente por WhatsApp"}
+                        aria-label="WhatsApp"
+                        className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 p-2.5 text-xs uppercase tracking-widest text-gold-200 transition hover:border-gold-300 sm:px-4"
+                      >
+                        <WhatsAppIcon className="h-4 w-4" /> <span className="hidden sm:inline">{st === "pendiente" ? "Coordinar pedido" : "Avisar al cliente"}</span>
+                      </a>
+                    )}
+                    {askReview && o.order_number ? (
+                      <a
+                        href={waLink(
+                          phoneToWa(o.phone),
+                          buildReviewMessage({ number: o.order_number, brand, customer: o, link: `${window.location.origin}/?resena=${o.order_number}#testimonios` })
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Agradecer la compra e invitar a dejar una reseña"
+                        aria-label="Pedir reseña"
+                        className="inline-flex items-center gap-2 rounded-full border border-gold-400/40 p-2.5 text-xs uppercase tracking-widest text-gold-200 transition hover:border-gold-300 sm:px-4"
+                      >
+                        <Star className="h-4 w-4" /> <span className="hidden sm:inline">Agradecer y pedir reseña</span>
+                      </a>
+                    ) : null}
+                  </div>
+                )}
               </div>
 
               {isOpen && (

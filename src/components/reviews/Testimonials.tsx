@@ -163,6 +163,7 @@ export default function Testimonials() {
         onDone={() => {
           refresh();
           reload();
+          window.dispatchEvent(new Event("crj-review-done")); // apaga los avisos de reseña pendientes
         }}
       />
     </section>

@@ -6,16 +6,16 @@ import { BellRing, PackageCheck, Star, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getDeviceId } from "@/lib/device";
 import { formatCOP } from "@/lib/format";
-import { playSound } from "@/lib/alerts/sounds";
+import { armAudioUnlock, playSound } from "@/lib/alerts/sounds";
 import { DEFAULT_SOUND_SETTINGS, SOUNDS_CHANGED_EVENT, SoundSettings, fetchSoundSettings, teamMuted } from "@/lib/alerts/sound-settings";
 
 /** Evento que escucha el panel admin para recargar sus pedidos al llegar uno nuevo. */
 export const ORDERS_LIVE_EVENT = "crj-orders-live";
 
 const K_SEEN = "crj-orders-seen"; // admin: fecha del último pedido ya avisado
-const K_DONE = "crj-order-alerts-done"; // cliente: avisos ya atendidos ("número:estado")
-const CONFIRMED = ["pagado", "enviado", "entregado"];
-const POLL_MS = 30000;
+const K_DONE = "crj-order-alerts-done"; // cliente: avisos de reseña ya atendidos ("número:entregado")
+const K_STAT = "crj-order-status"; // cliente: último estado conocido de cada pedido
+const POLL_MS = 10000;
 
 type Alert = {
   id: string;
@@ -55,6 +55,7 @@ export default function LiveAlerts() {
   }
   // Sonidos elegidos en el panel (Alertas). Se leen al cargar y cada vez que se guardan.
   const soundsRef = useRef<SoundSettings>(DEFAULT_SOUND_SETTINGS);
+  useEffect(() => armAudioUnlock(), []);
   useEffect(() => {
     const load = () => fetchSoundSettings().then((s) => (soundsRef.current = s));
     load();
@@ -169,6 +170,10 @@ export default function LiveAlerts() {
         .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders" }, () => {
           window.dispatchEvent(new CustomEvent(ORDERS_LIVE_EVENT));
         })
+        // Reseña nueva: el panel de Pedidos oculta los botones de ese pedido.
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "reviews" }, () => {
+          window.dispatchEvent(new CustomEvent(ORDERS_LIVE_EVENT));
+        })
         .subscribe((s) => {
           if (s === "SUBSCRIBED") catchUp();
         });
@@ -188,60 +193,121 @@ export default function LiveAlerts() {
   }, [push]);
 
   // ───────────────────────── Cliente (reconocido por su dispositivo) ─────────────────────────
+  // Los avisos nacen del CAMBIO de estado que hace el equipo:
+  //   pagado → 5 s · enviado → 10 s (menciona la reseña) · entregado → agradece y ofrece reseñar (con botón).
+  // Si el pedido ya fue reseñado no se avisa nada.
   useEffect(() => {
     const sb = supabase;
     if (!sb) return;
     const device = getDeviceId();
     if (!device) return;
     let stopped = false;
+    let timer: number | undefined;
 
     // Si el cliente llega desde el enlace de reseña (?resena=N), ese aviso ya está atendido.
     const arrived = arrivedRef.current;
     if (arrived) {
       const done = new Set((read(K_DONE) ?? "").split(",").filter(Boolean));
-      CONFIRMED.forEach((s) => done.add(`${arrived}:${s}`));
+      done.add(`${arrived}:entregado`);
       write(K_DONE, Array.from(done).slice(-60).join(","));
     }
+
+    type Row = { order_number: number; status: string; reviewed?: boolean };
 
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       const { data, error } = await sb.rpc("my_device_orders", { p_device: device });
       if (stopped || error || !Array.isArray(data)) return;
+      const rows = data as Row[];
+
+      let prev: Record<string, string> = {};
+      try {
+        prev = JSON.parse(read(K_STAT) ?? "{}") ?? {};
+      } catch {
+        prev = {};
+      }
       const done = new Set((read(K_DONE) ?? "").split(",").filter(Boolean));
-      // Si ya reseñó (o el pedido ya no está en un estado de aviso), no se avisa nada.
-      const rows = (data as { order_number: number; status: string; reviewed?: boolean }[]).filter(
-        (o) => CONFIRMED.includes(o.status) && !o.reviewed && !done.has(`${o.order_number}:${o.status}`)
+      const next: Record<string, string> = { ...prev };
+      const byNum = new Map(rows.map((o) => [o.order_number, o]));
+
+      // Se retiran los avisos que ya no corresponden (pedido reseñado o con otro estado).
+      setAlerts((l) =>
+        l.filter((x) => {
+          if (x.kind !== "customer") return true;
+          const m = /^cus-(\d+):(\w+)$/.exec(x.id);
+          const o = m ? byNum.get(Number(m[1])) : undefined;
+          return Boolean(o && o.status === m![2] && !o.reviewed);
+        })
       );
-      const valid = new Set(rows.map((o) => `cus-${o.order_number}:${o.status}`));
-      setAlerts((l) => l.filter((x) => x.kind !== "customer" || valid.has(x.id)));
-      rows.slice(0, 2).forEach((o) => {
+
+      rows.forEach((o) => {
+        const was = prev[String(o.order_number)];
+        next[String(o.order_number)] = o.status;
+        if (o.reviewed) return;
         const key = `cus-${o.order_number}:${o.status}`;
-        const base = { id: key, kind: "customer" as const, done: `${o.order_number}:${o.status}` };
-        // Pago confirmado: aviso breve. Enviado: informativo. Entregado: invita a reseñar.
-        const a: Alert =
-          o.status === "entregado"
-            ? { ...base, title: `Tu pedido #${o.order_number} fue entregado`, text: "Esperamos que lo disfrutes. ¿Nos cuentas qué te pareció?", href: `/?resena=${o.order_number}#testimonios`, cta: "Dejar reseña" }
-            : o.status === "enviado"
-              ? { ...base, title: `Tu pedido #${o.order_number} va en camino`, text: "Al recibir tu pedido, puedes contarnos qué te pareció." }
-              : { ...base, title: "¡Tu pago fue confirmado!", text: `Pedido #${o.order_number}. Ya estamos preparando tu pieza.`, ms: 8000 };
-        setAlerts((l) => l.filter((x) => !x.id.startsWith(`cus-${o.order_number}:`)));
-        known.current.delete(key);
-        push(a, true);
+        const num = o.order_number;
+        let a: Alert | null = null;
+        if (o.status === "entregado") {
+          // Se mantiene hasta que lo cierre, reseñe o entre por el enlace.
+          if (!done.has(`${num}:entregado`)) {
+            a = {
+              id: key,
+              kind: "customer",
+              title: "¡Gracias por tu compra!",
+              text: `Tu pedido #${num} fue entregado. Nos encantaría conocer tu opinión sobre tu pieza.`,
+              href: `/?resena=${num}#testimonios`,
+              cta: "Dejar reseña",
+              done: `${num}:entregado`,
+            };
+          }
+        } else if (was !== undefined && was !== o.status) {
+          if (o.status === "pagado") {
+            a = { id: key, kind: "customer", title: "¡Tu pago fue confirmado!", text: `Pedido #${num}. Ya estamos preparando tu pieza.`, ms: 5000 };
+          } else if (o.status === "enviado") {
+            a = {
+              id: key,
+              kind: "customer",
+              title: `Tu pedido #${num} va en camino`,
+              text: "Cuando lo recibas, podrás contarnos qué te pareció dejándonos una reseña.",
+              ms: 10000,
+            };
+          }
+        }
+        if (a) {
+          known.current.delete(key);
+          push(a, true);
+        }
       });
+
+      const keep = Object.keys(next).sort((x, y) => Number(y) - Number(x)).slice(0, 40);
+      write(K_STAT, JSON.stringify(Object.fromEntries(keep.map((k) => [k, next[k]]))));
     };
 
-    check();
-    const t = window.setInterval(check, POLL_MS);
+    // Consulta rápida mientras haya pedidos en curso; tranquila si no hay nada que esperar.
+    const loop = async () => {
+      await check();
+      if (stopped) return;
+      let waiting = false;
+      try {
+        const s = JSON.parse(read(K_STAT) ?? "{}") as Record<string, string>;
+        waiting = Object.values(s).some((v) => ["pendiente", "pagado", "enviado"].includes(v));
+      } catch {
+        /* sin datos */
+      }
+      timer = window.setTimeout(loop, waiting ? POLL_MS : 60000);
+    };
+    loop();
+
     const onVisible = () => document.visibilityState === "visible" && check();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", check);
     window.addEventListener("crj-review-done", check);
     return () => {
-      window.removeEventListener("crj-review-done", check);
       stopped = true;
-      window.clearInterval(t);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", check);
+      window.removeEventListener("crj-review-done", check);
     };
   }, [push]);
 

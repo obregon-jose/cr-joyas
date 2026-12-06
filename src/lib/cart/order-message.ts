@@ -82,6 +82,16 @@ export function buildCustomerMessage(o: {
   ].join("\n");
 }
 
+/** Mensaje de seguimiento según el estado del pedido (pagado / enviado). Para otros estados se usa buildCustomerMessage. */
+export function buildStatusMessage(o: { status: "pagado" | "enviado"; number?: number | null; brand: string; customer: Customer }) {
+  const first = o.customer.customer_name.trim().split(/\s+/)[0] || "";
+  const ref = o.number ? ` #${o.number}` : "";
+  const hi = `¡Hola${first ? ` ${first}` : ""}! Te escribimos de ${o.brand} sobre tu pedido${ref}.`;
+  return o.status === "pagado"
+    ? [hi, "", "Confirmamos tu pago. 💛 Ya estamos preparando tu pieza y te avisaremos apenas salga el envío.", "", "¡Gracias por tu compra!"].join("\n")
+    : [hi, "", "Tu pedido ya va en camino. 📦 Cuando lo recibas, cuéntanos si todo llegó perfecto.", "", "¡Gracias por confiar en nosotros!"].join("\n");
+}
+
 /** Mensaje de agradecimiento con el enlace para reseñar (se envía desde el admin cuando el pedido ya está pagado). */
 export function buildReviewMessage(o: { number?: number | null; brand: string; customer: Customer; link: string }) {
   const first = o.customer.customer_name.trim().split(/\s+/)[0] || "";
