@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Eye, EyeOff, Loader2, LogOut, Pencil, Trash2, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "@/lib/ui/toast";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/format";
@@ -12,6 +12,7 @@ import ImageManager from "@/components/admin/ImageManager";
 import SettingsPanel from "@/components/admin/SettingsPanel";
 import ReviewsPanel from "@/components/admin/ReviewsPanel";
 import SoundsPanel from "@/components/admin/SoundsPanel";
+import AdminSidebar, { AdminTab } from "@/components/admin/AdminSidebar";
 import OrdersPanel from "@/components/admin/OrdersPanel";
 import VariantsEditor, { VariantForm, toRow, toVariantForms, validateVariants } from "@/components/admin/VariantsEditor";
 import { normalizeProduct, withVariantsFallback } from "@/lib/catalog/variants";
@@ -48,6 +49,7 @@ type Form = typeof blank;
 export default function AdminPage() {
   const site = useSiteSettings();
   const [token, setToken] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState(""); // correo de la sesión activa
   const [checking, setChecking] = useState(true);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [legacyMode, setLegacyMode] = useState(false);
@@ -63,7 +65,7 @@ export default function AdminPage() {
   const [isRoot, setIsRoot] = useState(false);
   const [role, setRole] = useState<string | null>(null); // root | admin | viewer (migración 018); null = aún no se sabe o no existe
   const readOnly = role === "viewer"; // el visitante solo mira
-  const [tab, setTab] = useState<"summary" | "panel" | "orders" | "promos" | "categories" | "reviews" | "sounds" | "faq" | "settings" | "users">("summary");
+  const [tab, setTab] = useState<AdminTab>("summary");
   const [catRows, setCatRows] = useState<Category[]>([]);
 
   // Categorías activas de la tabla (migración 004); si aún no existe, las de siempre.
@@ -107,9 +109,13 @@ export default function AdminPage() {
     }
     supabase.auth.getSession().then(({ data }) => {
       setToken(data.session?.access_token ?? null);
+      setUserEmail(data.session?.user?.email ?? "");
       setChecking(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setToken(s?.access_token ?? null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      setToken(s?.access_token ?? null);
+      setUserEmail(s?.user?.email ?? "");
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -344,41 +350,21 @@ export default function AdminPage() {
   const pendingOrders = orders.filter((o) => o.status === "pendiente").length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-14 px-6 py-12">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="gold-text font-serif text-4xl">Panel {site.brand_name}</h1>
-        <div className="flex max-w-full flex-wrap items-center gap-3">
-          <div className="flex max-w-full overflow-x-auto rounded-full border border-white/10 p-1 text-xs uppercase tracking-widest">
-            {(
-              (
-                [
-                  ["summary", "Resumen"],
-                  ["panel", "Catálogo"],
-                  ["orders", pendingOrders > 0 ? `Pedidos (${pendingOrders})` : "Pedidos"],
-                  ["promos", "Promociones"],
-                  ["categories", "Categorías"],
-                  ["reviews", "Reseñas"],
-                  ["sounds", "Alertas"],
-                  ["faq", "Preguntas"],
-                  ["settings", "Configuración"],
-                  ...(isRoot ? [["users", "Usuarios"]] : []),
-                ] as ["summary" | "panel" | "orders" | "promos" | "categories" | "reviews" | "sounds" | "faq" | "settings" | "users", string][]
-              ).filter(([t]) => !readOnly || ["summary", "panel", "orders", "reviews"].includes(t))
-            ).map(([t, label]) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`shrink-0 rounded-full px-4 py-2 transition ${tab === t ? "bg-gold-300 text-ink-950" : "text-white/60 hover:text-gold-200"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <button onClick={() => supabase!.auth.signOut()} className="btn-ghost !px-5 !py-2.5">
-            <LogOut className="h-4 w-4" /> Salir
-          </button>
-        </div>
-      </header>
+    <div className="lg:flex lg:min-h-screen">
+      <AdminSidebar
+        brand={site.brand_name}
+        tab={tab}
+        onTab={setTab}
+        pendingOrders={pendingOrders}
+        isRoot={isRoot}
+        readOnly={readOnly}
+        role={role}
+        userEmail={userEmail}
+        onSignOut={() => supabase!.auth.signOut()}
+      />
+
+      <div className="min-w-0 flex-1">
+    <div className="mx-auto max-w-6xl space-y-14 px-4 py-8 sm:px-6 lg:py-12">
 
       {readOnly && (
         <p className="rounded-2xl border border-white/15 bg-white/[0.04] p-4 text-sm text-white/70">
@@ -534,6 +520,8 @@ export default function AdminPage() {
       {tab === "settings" && <SettingsPanel token={token} />}
 
       {tab === "users" && isRoot && <UsersPanel />}
+    </div>
+      </div>
     </div>
   );
 }
