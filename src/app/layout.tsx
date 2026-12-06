@@ -4,6 +4,7 @@ import { CartProvider } from "@/lib/cart/cart";
 import Toaster from "@/components/ui/Toaster";
 import { getSiteSeo } from "@/lib/catalog/server-products";
 import Christmas from "@/components/christmas/Christmas";
+import LiveAlerts from "@/components/alerts/LiveAlerts";
 
 // El título y la descripción vienen de Configuración; se actualizan solos cada minuto.
 export const revalidate = 60;
@@ -38,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <CartProvider>{children}</CartProvider>
         <Christmas />
         <Toaster />
-        
+        <LiveAlerts />
       </body>
     </html>
   );

@@ -11,6 +11,7 @@ import CategoriesPanel from "@/components/admin/CategoriesPanel";
 import ImageManager from "@/components/admin/ImageManager";
 import SettingsPanel from "@/components/admin/SettingsPanel";
 import ReviewsPanel from "@/components/admin/ReviewsPanel";
+import SoundsPanel from "@/components/admin/SoundsPanel";
 import OrdersPanel from "@/components/admin/OrdersPanel";
 import VariantsEditor, { VariantForm, toRow, toVariantForms, validateVariants } from "@/components/admin/VariantsEditor";
 import { normalizeProduct, withVariantsFallback } from "@/lib/catalog/variants";
@@ -62,7 +63,7 @@ export default function AdminPage() {
   const [isRoot, setIsRoot] = useState(false);
   const [role, setRole] = useState<string | null>(null); // root | admin | viewer (migración 018); null = aún no se sabe o no existe
   const readOnly = role === "viewer"; // el visitante solo mira
-  const [tab, setTab] = useState<"summary" | "panel" | "orders" | "promos" | "categories" | "reviews" | "faq" | "settings" | "users">("summary");
+  const [tab, setTab] = useState<"summary" | "panel" | "orders" | "promos" | "categories" | "reviews" | "sounds" | "faq" | "settings" | "users">("summary");
   const [catRows, setCatRows] = useState<Category[]>([]);
 
   // Categorías activas de la tabla (migración 004); si aún no existe, las de siempre.
@@ -133,6 +134,20 @@ export default function AdminPage() {
   useEffect(() => {
     if (token && isAdmin) load();
   }, [token, isAdmin, load]);
+
+  // Pedido nuevo en tiempo real (lo avisa LiveAlerts): se recarga la lista sin que el equipo haga nada.
+  useEffect(() => {
+    if (!token || !isAdmin) return;
+    const onLive = () => load();
+    window.addEventListener("crj-orders-live", onLive);
+    return () => window.removeEventListener("crj-orders-live", onLive);
+  }, [token, isAdmin, load]);
+
+  // Enlace de la alerta: /admin?tab=orders abre directo la pestaña de pedidos.
+  useEffect(() => {
+    if (!token || !isAdmin) return;
+    if (new URLSearchParams(window.location.search).get("tab") === "orders") setTab("orders");
+  }, [token, isAdmin]);
 
   // ¿Es root? (migración 002). Si la función no existe aún, simplemente no se muestra la pestaña.
   useEffect(() => {
@@ -338,15 +353,16 @@ export default function AdminPage() {
               (
                 [
                   ["summary", "Resumen"],
-                  ["orders", pendingOrders > 0 ? `Pedidos (${pendingOrders})` : "Pedidos"],
                   ["panel", "Catálogo"],
+                  ["orders", pendingOrders > 0 ? `Pedidos (${pendingOrders})` : "Pedidos"],
                   ["promos", "Promociones"],
                   ["categories", "Categorías"],
                   ["reviews", "Reseñas"],
+                  ["sounds", "Alertas"],
                   ["faq", "Preguntas"],
                   ["settings", "Configuración"],
                   ...(isRoot ? [["users", "Usuarios"]] : []),
-                ] as ["summary" | "orders" | "panel" | "promos" | "categories" | "reviews" | "faq" | "settings" | "users", string][]
+                ] as ["summary" | "panel" | "orders" | "promos" | "categories" | "reviews" | "sounds" | "faq" | "settings" | "users", string][]
               ).filter(([t]) => !readOnly || ["summary", "panel", "orders", "reviews"].includes(t))
             ).map(([t, label]) => (
               <button
@@ -510,6 +526,8 @@ export default function AdminPage() {
       {tab === "categories" && <CategoriesPanel onChanged={load} token={token} />}
 
       {tab === "reviews" && <ReviewsPanel token={token} readOnly={readOnly} />}
+
+      {tab === "sounds" && <SoundsPanel readOnly={readOnly} />}
 
       {tab === "faq" && <FaqPanel />}
 
