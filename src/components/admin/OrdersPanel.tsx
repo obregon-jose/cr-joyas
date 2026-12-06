@@ -241,10 +241,75 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
                     </span>
                   </p>
                 </div>
-                <span className={`rounded-full border px-3 py-1 text-[11px] uppercase tracking-widest ${STATUS_STYLE[st]}`}>{STATUS_LABEL[st]}</span>
+                {readOnly && <span className={`rounded-full border px-3 py-1 text-[11px] uppercase tracking-widest ${STATUS_STYLE[st]}`}>{STATUS_LABEL[st]}</span>}
                 <span className="gold-text font-serif text-xl">{formatCOP(o.total)}</span>
                 <ChevronDown className={`h-4 w-4 shrink-0 text-white/40 transition-transform ${isOpen ? "rotate-180" : ""}`} />
               </button>
+
+              {/* Acciones rápidas, siempre visibles: selector en móvil, todos los botones en pantallas grandes. */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-white/5 px-4 py-3 sm:px-5">
+                {!readOnly && (
+                  <>
+                    <select
+                      value={st}
+                      onChange={(e) => changeStatus(o, e.target.value as Status)}
+                      disabled={working}
+                      aria-label="Cambiar estado"
+                      className={`min-w-0 flex-1 rounded-full border px-4 py-2.5 text-xs uppercase tracking-widest outline-none sm:hidden ${STATUS_STYLE[st]}`}
+                    >
+                      {STATUSES.map((s) => (
+                        <option key={s} value={s} className="bg-ink-900 normal-case tracking-normal text-white">
+                          {STATUS_LABEL[s]}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="hidden flex-wrap items-center gap-2 sm:flex" role="group" aria-label="Cambiar estado">
+                      {working && <Loader2 className="h-4 w-4 animate-spin text-gold-300" />}
+                      {STATUSES.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => changeStatus(o, s)}
+                          disabled={working || s === st}
+                          aria-pressed={s === st}
+                          className={`rounded-full border px-3.5 py-2 text-[11px] uppercase tracking-widest transition ${
+                            s === st ? `${STATUS_STYLE[s]} cursor-default` : "border-white/10 text-white/50 hover:border-gold-300/50 hover:text-gold-200 disabled:opacity-50"
+                          }`}
+                        >
+                          {STATUS_LABEL[s]}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                <div className="ml-auto flex items-center gap-2">
+                  <a
+                    href={waLink(phoneToWa(o.phone), buildCustomerMessage({ number: o.order_number, brand, customer: o, items, total: o.total }))}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Escribir al cliente por WhatsApp"
+                    aria-label="WhatsApp"
+                    className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 p-2.5 text-xs uppercase tracking-widest text-gold-200 transition hover:border-gold-300 sm:px-4"
+                  >
+                    <WhatsAppIcon className="h-4 w-4" /> <span className="hidden sm:inline">WhatsApp</span>
+                  </a>
+                  {["pagado", "enviado", "entregado"].includes(st) && o.order_number ? (
+                    <a
+                      href={waLink(
+                        phoneToWa(o.phone),
+                        buildReviewMessage({ number: o.order_number, brand, customer: o, link: `${window.location.origin}/?resena=${o.order_number}#testimonios` })
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Agradecer la compra e invitar a dejar una reseña"
+                      aria-label="Pedir reseña"
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 p-2.5 text-xs uppercase tracking-widest text-white/70 transition hover:border-gold-300 hover:text-gold-200 sm:px-4"
+                    >
+                      <Star className="h-4 w-4" /> <span className="hidden sm:inline">Pedir reseña</span>
+                    </a>
+                  ) : null}
+                </div>
+              </div>
 
               {isOpen && (
                 <div className="space-y-5 border-t border-white/5 p-4 sm:p-5">
@@ -322,66 +387,18 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
                     )}
                   </div>
 
-                  {/* Acciones */}
-                  <div className="flex flex-wrap items-center gap-2 border-t border-white/5 pt-4">
-                    {!readOnly && next && (
-                      <button onClick={() => changeStatus(o, next.to)} disabled={working} className="btn-gold !px-5 !py-2.5 !text-xs disabled:opacity-60">
-                        {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {next.label}
-                      </button>
-                    )}
-                    <a
-                      href={waLink(phoneToWa(o.phone), buildCustomerMessage({ number: o.order_number, brand, customer: o, items, total: o.total }))}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Escribir al cliente por WhatsApp"
-                      className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 px-4 py-2.5 text-xs uppercase tracking-widest text-gold-200 transition hover:border-gold-300"
-                    >
-                      <WhatsAppIcon className="h-4 w-4" /> WhatsApp
-                    </a>
-                    {["pagado", "enviado", "entregado"].includes(st) && o.order_number ? (
-                      <a
-                        href={waLink(
-                          phoneToWa(o.phone),
-                          buildReviewMessage({ number: o.order_number, brand, customer: o, link: `${window.location.origin}/?resena=${o.order_number}#testimonios` })
-                        )}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="Agradecer la compra e invitar a dejar una reseña"
-                        className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2.5 text-xs uppercase tracking-widest text-white/70 transition hover:border-gold-300 hover:text-gold-200"
+                  {isRoot && !readOnly && (
+                    <div className="flex justify-end border-t border-white/5 pt-4">
+                      <button
+                        onClick={() => remove(o)}
+                        disabled={working}
+                        title="Eliminar pedido (solo root)"
+                        className="inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-xs uppercase tracking-widest text-white/40 transition hover:border-rose-300/40 hover:text-rose-gold disabled:opacity-40"
                       >
-                        <Star className="h-4 w-4" /> Pedir reseña
-                      </a>
-                    ) : null}
-
-                    <div className="ml-auto flex items-center gap-2">
-                      {readOnly ? null : (
-                        <select
-                          value={st}
-                          onChange={(e) => changeStatus(o, e.target.value as Status)}
-                          disabled={working}
-                          aria-label="Cambiar estado"
-                          className="input !w-auto !py-2.5 !text-xs"
-                        >
-                          {STATUSES.map((s) => (
-                            <option key={s} value={s} className="bg-ink-900">
-                              {STATUS_LABEL[s]}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {isRoot && !readOnly && (
-                        <button
-                          onClick={() => remove(o)}
-                          disabled={working}
-                          aria-label="Eliminar pedido"
-                          title="Eliminar pedido (solo root)"
-                          className="rounded-full border border-white/10 p-2.5 text-white/40 transition hover:border-rose-300/40 hover:text-rose-gold disabled:opacity-40"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
+                        <Trash2 className="h-4 w-4" /> Eliminar pedido
+                      </button>
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
             </article>
