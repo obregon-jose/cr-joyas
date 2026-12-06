@@ -284,7 +284,9 @@ export default function CartDrawer() {
                   >
                     <input required className="input" placeholder="Nombre completo" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} />
                     <input required className="input" placeholder="Teléfono / WhatsApp" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-
+                    
+                    <textarea rows={3} className="input resize-none" placeholder="Notas (grabado, talla, regalo...)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                    
                     {/* Datos de envío: opcionales. Al activar la casilla aparecen debajo. */}
                     <label className="flex cursor-pointer items-center gap-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold-300/50">
                       <input
@@ -297,8 +299,8 @@ export default function CartDrawer() {
                       <span
                         aria-hidden="true"
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${ship
-                            ? "border-gold-300 bg-gold-300 text-ink-950"
-                            : "border-white/30"
+                          ? "border-gold-300 bg-gold-300 text-ink-950"
+                          : "border-white/30"
                           }`}
                       >
                         {ship && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
@@ -330,7 +332,7 @@ export default function CartDrawer() {
                       )}
                     </AnimatePresence>
 
-                    <textarea rows={3} className="input resize-none" placeholder="Notas (grabado, talla, regalo...)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+
                     <p className="text-xs text-white/40">
                       Tu pedido queda registrado en nuestro sistema. Después podrás enviarlo también por WhatsApp (opcional) para agilizar la confirmación del pago y el envío asegurado.
                     </p>

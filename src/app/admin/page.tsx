@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Eye, EyeOff, Loader2, LogOut, Pencil, Star, Trash2, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, LogOut, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "@/lib/ui/toast";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/format";
@@ -11,17 +11,16 @@ import CategoriesPanel from "@/components/admin/CategoriesPanel";
 import ImageManager from "@/components/admin/ImageManager";
 import SettingsPanel from "@/components/admin/SettingsPanel";
 import ReviewsPanel from "@/components/admin/ReviewsPanel";
+import OrdersPanel from "@/components/admin/OrdersPanel";
 import VariantsEditor, { VariantForm, toRow, toVariantForms, validateVariants } from "@/components/admin/VariantsEditor";
 import { normalizeProduct, withVariantsFallback } from "@/lib/catalog/variants";
 import SummaryPanel from "@/components/admin/SummaryPanel";
 import PromotionsPanel from "@/components/admin/PromotionsPanel";
 import FaqPanel from "@/components/admin/FaqPanel";
 import { finalPrice, fromDateInput, promoStatus, toDateInput } from "@/lib/catalog/promo";
-import { useSiteSettings, waLink } from "@/lib/site/site-settings";
-import { buildCustomerMessage, buildReviewMessage, phoneToWa } from "@/lib/cart/order-message";
+import { useSiteSettings } from "@/lib/site/site-settings";
 import { getImages } from "@/lib/catalog/images";
 import { deleteImages } from "@/lib/media/delete-images";
-import { WhatsAppIcon } from "../icons";
 
 const DEFAULT_CATEGORIES = ["Anillos", "Collares", "Aretes", "Pulseras"];
 
@@ -63,7 +62,7 @@ export default function AdminPage() {
   const [isRoot, setIsRoot] = useState(false);
   const [role, setRole] = useState<string | null>(null); // root | admin | viewer (migración 018); null = aún no se sabe o no existe
   const readOnly = role === "viewer"; // el visitante solo mira
-  const [tab, setTab] = useState<"summary" | "panel" | "promos" | "categories" | "reviews" | "faq" | "settings" | "users">("summary");
+  const [tab, setTab] = useState<"summary" | "panel" | "orders" | "promos" | "categories" | "reviews" | "faq" | "settings" | "users">("summary");
   const [catRows, setCatRows] = useState<Category[]>([]);
 
   // Categorías activas de la tabla (migración 004); si aún no existe, las de siempre.
@@ -148,7 +147,7 @@ export default function AdminPage() {
 
   // El visitante solo ve estas pestañas.
   useEffect(() => {
-    if (readOnly && !["summary", "panel", "reviews"].includes(tab)) setTab("summary");
+    if (readOnly && !["summary", "panel", "orders", "reviews"].includes(tab)) setTab("summary");
   }, [readOnly, tab]);
 
   if (!supabase) {
@@ -327,12 +326,7 @@ export default function AdminPage() {
     load();
   };
 
-  const setStatus = async (id: string, status: string) => {
-    const { error } = await supabase!.from("orders").update({ status }).eq("id", id);
-    if (error) return toast.error(error.message);
-    toast.success("Estado del pedido actualizado ✓");
-    load();
-  };
+  const pendingOrders = orders.filter((o) => o.status === "pendiente").length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-14 px-6 py-12">
@@ -344,6 +338,7 @@ export default function AdminPage() {
               (
                 [
                   ["summary", "Resumen"],
+                  ["orders", pendingOrders > 0 ? `Pedidos (${pendingOrders})` : "Pedidos"],
                   ["panel", "Catálogo"],
                   ["promos", "Promociones"],
                   ["categories", "Categorías"],
@@ -351,8 +346,8 @@ export default function AdminPage() {
                   ["faq", "Preguntas"],
                   ["settings", "Configuración"],
                   ...(isRoot ? [["users", "Usuarios"]] : []),
-                ] as ["summary" | "panel" | "promos" | "categories" | "reviews" | "faq" | "settings" | "users", string][]
-              ).filter(([t]) => !readOnly || ["summary", "panel", "reviews"].includes(t))
+                ] as ["summary" | "orders" | "panel" | "promos" | "categories" | "reviews" | "faq" | "settings" | "users", string][]
+              ).filter(([t]) => !readOnly || ["summary", "panel", "orders", "reviews"].includes(t))
             ).map(([t, label]) => (
               <button
                 key={t}
@@ -505,77 +500,10 @@ export default function AdminPage() {
           })}
         </div>
       </section>
-
-      <section>
-        <h2 className="mb-5 font-serif text-2xl">Pedidos ({orders.length})</h2>
-        <div className="space-y-3">
-          {orders.map((o) => (
-            <div key={o.id} className="rounded-2xl border border-white/5 bg-ink-900 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-serif text-xl">
-                    {o.order_number ? <span className="mr-2 text-gold-300">#{o.order_number}</span> : null}
-                    {o.customer_name}
-                  </p>
-                  <p className="text-xs text-white/40">{o.email} · {o.phone} · {o.city}, {o.address}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <a
-                    href={waLink(
-                      phoneToWa(o.phone),
-                      buildCustomerMessage({
-                        number: o.order_number,
-                        brand: site.brand_name,
-                        customer: o,
-                        items: o.items,
-                        total: o.total,
-                      })
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Escribir al cliente por WhatsApp"
-                    className="flex items-center gap-2 rounded-full border border-gold-400/30 px-4 py-2 text-xs uppercase tracking-widest text-gold-200 transition hover:border-gold-300"
-                  >
-                    <WhatsAppIcon className="h-4 w-4" /> WhatsApp
-                  </a>
-                  {["pagado", "enviado", "entregado"].includes(o.status) && o.order_number ? (
-                    <a
-                      href={waLink(
-                        phoneToWa(o.phone),
-                        buildReviewMessage({
-                          number: o.order_number,
-                          brand: site.brand_name,
-                          customer: o,
-                          link: `${window.location.origin}/?resena=${o.order_number}#testimonios`,
-                        })
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Agradecer la compra e invitar a dejar una reseña"
-                      className="flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs uppercase tracking-widest text-white/70 transition hover:border-gold-300 hover:text-gold-200"
-                    >
-                      <Star className="h-4 w-4" /> Pedir reseña
-                    </a>
-                  ) : null}
-                  <span className="gold-text font-serif text-xl">{formatCOP(o.total)}</span>
-                  {readOnly ? (
-                    <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs uppercase tracking-widest text-white/70">{o.status}</span>
-                  ) : (
-                    <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value)} className="input !w-auto !py-2">
-                      {["pendiente", "pagado", "enviado", "entregado", "cancelado"].map((s) => <option key={s} className="bg-ink-900">{s}</option>)}
-                    </select>
-                  )}
-                </div>
-              </div>
-              <p className="mt-3 text-sm text-white/50">{o.items.map((i) => `${i.qty}× ${i.name}`).join(" · ")}</p>
-              {o.notes && <p className="mt-1 text-sm italic text-white/40">“{o.notes}”</p>}
-            </div>
-          ))}
-          {orders.length === 0 && <p className="text-white/40">Aún no hay pedidos.</p>}
-        </div>
-      </section>
       </>
       )}
+
+      {tab === "orders" && <OrdersPanel orders={orders} brand={site.brand_name} readOnly={readOnly} isRoot={isRoot} onChanged={load} />}
 
       {tab === "promos" && <PromotionsPanel products={products} categories={categoryNames} onChanged={load} />}
 
