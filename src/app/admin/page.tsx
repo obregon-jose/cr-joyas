@@ -173,6 +173,15 @@ export default function AdminPage() {
     if (readOnly && !["summary", "panel", "orders", "reviews", "sounds"].includes(tab)) setTab("summary");
   }, [readOnly, tab]);
 
+  // Cerrar sesión y volver al inicio del sitio.
+  const signOutAndGoHome = async () => {
+    try {
+      await supabase?.auth.signOut();
+    } finally {
+      window.location.assign("/");
+    }
+  };
+
   if (!supabase) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6 text-center">
@@ -219,7 +228,7 @@ export default function AdminPage() {
           Tu usuario no tiene permisos de administrador. Si es tu cuenta, agrégala a la tabla{" "}
           <code className="text-gold-300">admins</code> (instrucciones al final de la migración 001).
         </p>
-        <button onClick={() => supabase!.auth.signOut()} className="btn-ghost">Cerrar sesión</button>
+        <button onClick={signOutAndGoHome} className="btn-ghost">Cerrar sesión</button>
       </div>
     );
   }
@@ -362,7 +371,7 @@ export default function AdminPage() {
         readOnly={readOnly}
         role={role}
         userName={userName}
-        onSignOut={() => supabase!.auth.signOut()}
+        onSignOut={signOutAndGoHome}
       />
 
       <div className="min-w-0 flex-1">

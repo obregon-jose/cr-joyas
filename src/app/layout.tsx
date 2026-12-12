@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { CartProvider } from "@/lib/cart/cart";
 import Toaster from "@/components/ui/Toaster";
@@ -8,6 +8,11 @@ import LiveAlerts from "@/components/alerts/LiveAlerts";
 
 // El título y la descripción vienen de Configuración; se actualizan solos cada minuto.
 export const revalidate = 60;
+
+// Color de la barra del navegador / pantalla de inicio en el celular.
+export const viewport: Viewport = {
+  themeColor: "#07060a",
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSiteSeo();
@@ -21,6 +26,16 @@ export async function generateMetadata(): Promise<Metadata> {
     verification: {
     google: "SM1h4jU_nI-Z-wSfALsiVmvB6zV0AS7jZFruE0f2MYo",
   },
+  // Al "Añadir a la pantalla de inicio" se usa el logo de /public (icon-192, icon-512, apple-touch-icon).
+    manifest: "/manifest.webmanifest",
+    icons: {
+      icon: [
+        { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    },
+    appleWebApp: { capable: true, title: seo.brand, statusBarStyle: "black-translucent" },
   };
 }
 

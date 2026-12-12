@@ -13,7 +13,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: d.body || "",
-      icon: d.icon || "/favicon.ico",
+      icon: d.icon || "/icon-192.png",
       tag: d.tag || "pedido",
       renotify: true, // vuelve a sonar/vibrar aunque ya haya otra del mismo tipo
       requireInteraction: true, // en escritorio se queda hasta que la cierres

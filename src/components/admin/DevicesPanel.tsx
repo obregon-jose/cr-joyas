@@ -75,7 +75,7 @@ export default function DevicesPanel({ isRoot, token }: { isRoot: boolean; token
               : "No se pudo activar. Inténtalo de nuevo."
       );
     } else {
-      toast.success(r.enabled ? "Notificaciones activadas en este dispositivo ✓" : "Listo. Falta que el root autorice este dispositivo.");
+      toast.success(r.enabled ? "Notificaciones activadas en este dispositivo ✓" : "Activadas, pero el root tiene silenciado este dispositivo.");
     }
     load();
   };
@@ -86,7 +86,7 @@ export default function DevicesPanel({ isRoot, token }: { isRoot: boolean; token
     const { error } = await supabase.rpc("set_push_device_enabled", { p_id: d.id, p_enabled: !d.enabled });
     setBusy(null);
     if (error) return toast.error(error.message);
-    toast.success(!d.enabled ? "Dispositivo autorizado ✓" : "Dispositivo desactivado");
+    toast.success(!d.enabled ? "Este dispositivo volverá a recibir alertas ✓" : "Dispositivo silenciado");
     load();
   };
 
@@ -126,7 +126,7 @@ export default function DevicesPanel({ isRoot, token }: { isRoot: boolean; token
       <div>
         <h2 className="font-serif text-3xl">Notificaciones en segundo plano</h2>
         <p className="mt-1 text-sm text-white/50">
-          Avisan de los pedidos nuevos aunque el sitio esté cerrado o la sesión no esté iniciada. Cada dispositivo debe activarlas una vez y el root decide cuáles reciben alertas.
+          Avisan de los pedidos nuevos aunque el sitio esté cerrado o la sesión no esté iniciada. Cada dispositivo debe activarlas una vez. El root puede silenciar los dispositivos que no deban sonar.
         </p>
       </div>
 
@@ -158,7 +158,7 @@ export default function DevicesPanel({ isRoot, token }: { isRoot: boolean; token
                   </span>
                   ·
                   <span className={authorized ? "text-emerald-300" : "text-amber-200"}>
-                    {authorized ? "Autorizado por el root: recibirá pedidos nuevos" : "Pendiente de autorización del root"}
+                    {authorized ? "Recibirá los pedidos nuevos" : "Silenciado por el root: no recibirá pedidos nuevos"}
                   </span>
                 </p>
               ) : (
@@ -174,7 +174,7 @@ export default function DevicesPanel({ isRoot, token }: { isRoot: boolean; token
         </div>
         {active && !authorized && !isRoot && (
           <p className="mt-3 rounded-xl border border-amber-300/20 bg-amber-400/5 p-3 text-xs text-amber-100/80">
-            Avisa al root para que autorice este dispositivo. Hasta entonces no llegarán pedidos nuevos.
+            El root silenció este dispositivo. Pídele que lo vuelva a activar si quieres recibir los pedidos nuevos.
           </p>
         )}
         {!mine && support === "ok" && <p className="mt-3 text-xs text-white/40">Este dispositivo se registra solo al iniciar sesión.</p>}
@@ -189,7 +189,7 @@ export default function DevicesPanel({ isRoot, token }: { isRoot: boolean; token
             </span>
             <div>
               <h3 className="font-serif text-xl">Dispositivos del equipo</h3>
-              <p className="text-sm text-white/45">Activa los dispositivos que deben recibir los pedidos nuevos. Los desactivados no reciben nada.</p>
+              <p className="text-sm text-white/45">Todos reciben los pedidos nuevos. Apaga el interruptor de los que no quieras que suenen.</p>
             </div>
           </div>
 
@@ -232,7 +232,7 @@ export default function DevicesPanel({ isRoot, token }: { isRoot: boolean; token
                         disabled={busy === d.id}
                         role="switch"
                         aria-checked={d.enabled}
-                        aria-label={d.enabled ? "Desactivar alertas de este dispositivo" : "Activar alertas de este dispositivo"}
+                        aria-label={d.enabled ? "Silenciar este dispositivo" : "Volver a activar este dispositivo"}
                         className={`relative h-6 w-11 rounded-full transition disabled:opacity-50 ${d.enabled ? "bg-gold-300" : "bg-white/15"}`}
                       >
                         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-ink-950 transition-all ${d.enabled ? "left-[22px]" : "left-0.5"}`} />
