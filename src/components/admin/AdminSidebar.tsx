@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BellRing, Gem, HelpCircle, Layers, LayoutDashboard, LogOut, Menu, Settings, ShoppingBag, Star, Tag, Users, X } from "lucide-react";
+import { BellRing, Gem, HelpCircle, Layers, LayoutDashboard, LogOut, Menu, Settings, ShoppingBag, Star, Tag, User, Users, X } from "lucide-react";
 
 export type AdminTab = "summary" | "panel" | "orders" | "promos" | "categories" | "reviews" | "sounds" | "faq" | "settings" | "users";
 
@@ -18,12 +18,12 @@ type Props = {
   isRoot: boolean;
   readOnly: boolean;
   role: string | null;
-  userEmail: string;
+  userName: string; // nombre de la cuenta ("" si aún no tiene)
   onSignOut: () => void;
 };
 
 /** Menú lateral del panel: marca arriba, secciones, y abajo Alertas, Configuración, usuario y cierre de sesión. */
-export default function AdminSidebar({ brand, tab, onTab, pendingOrders, isRoot, readOnly, role, userEmail, onSignOut }: Props) {
+export default function AdminSidebar({ brand, tab, onTab, pendingOrders, isRoot, readOnly, role, userName, onSignOut }: Props) {
   const [open, setOpen] = useState(false); // menú desplegable en móvil
 
   const main: Item[] = [
@@ -97,11 +97,11 @@ export default function AdminSidebar({ brand, tab, onTab, pendingOrders, isRoot,
       <div className="m-3 mt-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
         <div className="flex items-center gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gold-300/15 font-serif text-lg uppercase text-gold-200">
-            {(userEmail || "?").charAt(0)}
+            {userName ? userName.charAt(0) : <User className="h-4 w-4" />}
           </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm text-white" title={userEmail}>
-              {userEmail || "Sesión activa"}
+          <div className="min-w-0 flex-1">
+            <p className={`truncate text-sm ${userName ? "text-white" : "text-white/50"}`} title={userName}>
+              {userName || "Sin nombre"}
             </p>
             <p className="text-[11px] uppercase tracking-widest text-white/40">{ROLE_LABEL[role ?? "admin"] ?? "Administrador"}</p>
           </div>

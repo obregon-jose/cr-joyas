@@ -49,7 +49,7 @@ type Form = typeof blank;
 export default function AdminPage() {
   const site = useSiteSettings();
   const [token, setToken] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState(""); // correo de la sesión activa
+  const [userName, setUserName] = useState(""); // nombre de la cuenta (migración 026)
   const [checking, setChecking] = useState(true);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [legacyMode, setLegacyMode] = useState(false);
@@ -109,12 +109,10 @@ export default function AdminPage() {
     }
     supabase.auth.getSession().then(({ data }) => {
       setToken(data.session?.access_token ?? null);
-      setUserEmail(data.session?.user?.email ?? "");
       setChecking(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
       setToken(s?.access_token ?? null);
-      setUserEmail(s?.user?.email ?? "");
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -164,6 +162,9 @@ export default function AdminPage() {
     }
     supabase.rpc("is_root").then(({ data, error }) => setIsRoot(!error && Boolean(data)));
     supabase.rpc("my_role").then(({ data, error }) => setRole(!error && typeof data === "string" ? data : null));
+    supabase.rpc("my_name").then(({ data, error }) => {
+      setUserName(!error && typeof data === "string" ? data : "");
+    });
   }, [token, isAdmin]);
 
   // El visitante solo ve estas pestañas.
@@ -359,7 +360,7 @@ export default function AdminPage() {
         isRoot={isRoot}
         readOnly={readOnly}
         role={role}
-        userEmail={userEmail}
+        userName={userName}
         onSignOut={() => supabase!.auth.signOut()}
       />
 
