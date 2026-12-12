@@ -62,7 +62,7 @@ export function greetingFor(now: Date = new Date()): Greeting {
   }
   if (days > 1) {
     return {
-      title: "Feliz Navidad",
+      title: "Felices fiestas",
       count: days,
       countLabel: "días para Navidad",
       text: "Regala brillo: piezas únicas en oro laminado de 18k con empaque de regalo de lujo.",
