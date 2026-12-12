@@ -12,6 +12,7 @@ import ImageManager from "@/components/admin/ImageManager";
 import SettingsPanel from "@/components/admin/SettingsPanel";
 import ReviewsPanel from "@/components/admin/ReviewsPanel";
 import SoundsPanel from "@/components/admin/SoundsPanel";
+import DevicesPanel from "@/components/admin/DevicesPanel";
 import AdminSidebar, { AdminTab } from "@/components/admin/AdminSidebar";
 import OrdersPanel from "@/components/admin/OrdersPanel";
 import VariantsEditor, { VariantForm, toRow, toVariantForms, validateVariants } from "@/components/admin/VariantsEditor";
@@ -169,7 +170,7 @@ export default function AdminPage() {
 
   // El visitante solo ve estas pestañas.
   useEffect(() => {
-    if (readOnly && !["summary", "panel", "orders", "reviews"].includes(tab)) setTab("summary");
+    if (readOnly && !["summary", "panel", "orders", "reviews", "sounds"].includes(tab)) setTab("summary");
   }, [readOnly, tab]);
 
   if (!supabase) {
@@ -514,7 +515,12 @@ export default function AdminPage() {
 
       {tab === "reviews" && <ReviewsPanel token={token} readOnly={readOnly} />}
 
-      {tab === "sounds" && <SoundsPanel readOnly={readOnly} />}
+      {tab === "sounds" && (
+        <div className="space-y-14">
+          <DevicesPanel isRoot={isRoot} token={token} />
+          <SoundsPanel readOnly={readOnly} />
+        </div>
+      )}
 
       {tab === "faq" && <FaqPanel />}
 

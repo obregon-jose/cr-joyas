@@ -40,7 +40,7 @@ export default function AdminSidebar({ brand, tab, onTab, pendingOrders, isRoot,
     { id: "sounds", label: "Alertas", icon: BellRing },
     { id: "settings", label: "Configuración", icon: Settings },
   ];
-  const allowed = (i: Item) => !readOnly || ["summary", "panel", "orders", "reviews"].includes(i.id);
+  const allowed = (i: Item) => !readOnly || ["summary", "panel", "orders", "reviews", "sounds"].includes(i.id);
   const current = [...main, ...bottom].find((i) => i.id === tab);
 
   useEffect(() => {

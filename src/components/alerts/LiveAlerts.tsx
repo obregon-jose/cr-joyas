@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { getDeviceId } from "@/lib/device";
 import { formatCOP } from "@/lib/format";
 import { armAudioUnlock, playSound } from "@/lib/alerts/sounds";
+import { syncDeviceOnLogin } from "@/lib/push/push-client";
 import { DEFAULT_SOUND_SETTINGS, SOUNDS_CHANGED_EVENT, SoundSettings, fetchSoundSettings, teamMuted } from "@/lib/alerts/sound-settings";
 
 /** Evento que escucha el panel admin para recargar sus pedidos al llegar uno nuevo. */
@@ -161,6 +162,7 @@ export default function LiveAlerts() {
       if (!token) return;
       const { data, error } = await sb.rpc("is_admin");
       if (cancelled || error || !data) return;
+      syncDeviceOnLogin(); // ata este dispositivo a la cuenta (el root decide si recibe notificaciones)
       channel = sb
         .channel("orders-live")
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "orders" }, (p) => {

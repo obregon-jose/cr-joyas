@@ -197,6 +197,15 @@ export default function CartDrawer() {
         return;
       }
       const result = await placeOrder();
+      // Notificación push al equipo (llega aunque no tengan el sitio abierto). Si falla, el pedido igual quedó guardado.
+      if (result.number) {
+        fetch("/api/push/new-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_number: result.number }),
+          keepalive: true,
+        }).catch(() => {});
+      }
       setPlaced({ ...result, customer: customerData() });
       clear();
       // Se recuerdan los datos (solo en este dispositivo) para el próximo pedido.
@@ -357,14 +366,14 @@ export default function CartDrawer() {
                     exit={{ opacity: 0, x: 30 }}
                     className="space-y-4 p-6"
                   >
-{/* {Object.keys(saved).length > 0 && (
+{Object.keys(saved).length > 0 && (
   <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-gold-400/20 bg-gold-400/5 px-3 py-2 text-xs text-white/55">
     <span>Usamos los datos de tu último pedido. Toca un campo para escribir otros.</span>
     <button type="button" onClick={forgetSaved} className="text-gold-300 underline-offset-2 hover:underline">
       Borrar datos guardados
     </button>
   </p>
-)} */}
+)}
                     <input required placeholder="Nombre completo" autoComplete="off" {...fp("customer_name")} />
                     <input required placeholder="Teléfono / WhatsApp" autoComplete="off" {...fp("phone")} />
 
