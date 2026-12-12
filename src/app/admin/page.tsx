@@ -212,10 +212,10 @@ export default function AdminPage() {
           }}
           className="w-full max-w-sm space-y-4 rounded-3xl border border-gold-400/20 bg-ink-900 p-8"
         >
-          <h1 className="gold-text text-center font-serif text-3xl tracking-[0.2em]">ADMIN</h1>
+          <h1 className="gold-text text-center font-serif text-3xl tracking-[0.2em]">CR JOYAS</h1>
           <input className="input" type="email" placeholder="Correo" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <input className="input" type="password" placeholder="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <button className="btn-gold w-full">Entrar</button>
+          <button className="btn-gold w-full">Iniciar sesión</button>
         </form>
       </div>
     );
