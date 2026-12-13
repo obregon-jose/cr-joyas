@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "@/lib/ui/toast";
 import { supabase } from "@/lib/supabase";
 import ImageManager from "@/components/admin/ImageManager";
+import ProductSettingsSection from "@/components/admin/ProductSettingsSection";
 import { deleteImages } from "@/lib/media/delete-images";
 import {
   DEFAULT_SETTINGS,
@@ -314,6 +315,9 @@ export default function SettingsPanel({ token }: { token: string | null }) {
           <Plus className="h-4 w-4" /> Agregar mensaje
         </button>
       </section>
+
+      {/* Materiales y paletas de colores de los productos (se guardan con su propio botón) */}
+      <ProductSettingsSection />
 
       {pending !== null && (
         <section className="space-y-3 rounded-3xl border border-white/10 bg-ink-900 p-6">

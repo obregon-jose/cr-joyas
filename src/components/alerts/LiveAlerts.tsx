@@ -116,7 +116,7 @@ export default function LiveAlerts() {
       window.dispatchEvent(new CustomEvent(ORDERS_LIVE_EVENT));
       if (rows.length > 3) {
         push(
-          { id: `many-${newest}`, kind: "admin", title: `${rows.length} pedidos nuevos`, text: "Entraron varios pedidos mientras no mirabas.", href: "/admin?tab=orders", cta: "Ver pedidos" },
+          { id: `many-${newest}`, kind: "admin", title: `${rows.length} pedidos nuevos`, text: "Entraron varios pedidos mientras no mirabas.", href: "/dashboard/admin?tab=orders", cta: "Ver pedidos" },
           true
         );
         return;
@@ -128,7 +128,7 @@ export default function LiveAlerts() {
             kind: "admin",
             title: `Nuevo pedido${r.order_number ? ` #${r.order_number}` : ""}`,
             text: `${r.customer_name} · ${formatCOP(Number(r.total))}`,
-            href: "/admin?tab=orders",
+            href: "/dashboard/admin?tab=orders",
             cta: "Ver pedido",
           },
           i === 0
@@ -145,11 +145,20 @@ export default function LiveAlerts() {
       }
       const { data } = await sb
         .from("orders")
-        .select("id,order_number,customer_name,total,created_at")
+        .select("id,order_number,customer_name,total,created_at,status")
         .gt("created_at", since)
         .order("created_at", { ascending: true })
         .limit(20);
-      if (!cancelled && data) announce(data as never);
+          if (cancelled || !data) return;
+          // Los pedidos que otro miembro del equipo ya gestionó no se avisan: ya no hay nada que atender.
+          // Igual se avanza la marca para no volver a revisarlos.
+          const rows = data as { id: string; order_number: number | null; customer_name: string; total: number; created_at: string; status: string | null }[];
+          const pending = rows.filter((r) => !r.status || r.status === "pendiente");
+          if (pending.length < rows.length && rows.length) {
+            const newest = rows.reduce((m, r) => (r.created_at > m ? r.created_at : m), since);
+            write(K_SEEN, newest);
+          }
+          announce(pending);
     };
 
     const stop = () => {

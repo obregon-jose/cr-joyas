@@ -18,14 +18,14 @@ self.addEventListener("push", (event) => {
       renotify: true, // vuelve a sonar/vibrar aunque ya haya otra del mismo tipo
       requireInteraction: true, // en escritorio se queda hasta que la cierres
       vibrate: [250, 120, 250, 120, 500],
-      data: { url: d.url || "/admin?tab=orders" },
+      data: { url: d.url || "/dashboard/admin?tab=orders" },
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/admin?tab=orders";
+  const url = (event.notification.data && event.notification.data.url) || "/dashboard/admin?tab=orders";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {

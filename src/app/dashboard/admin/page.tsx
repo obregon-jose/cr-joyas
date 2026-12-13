@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eye, EyeOff, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "@/lib/ui/toast";
 import { supabase } from "@/lib/supabase";
@@ -24,6 +24,8 @@ import { finalPrice, fromDateInput, promoStatus, toDateInput } from "@/lib/catal
 import { useSiteSettings } from "@/lib/site/site-settings";
 import { getImages } from "@/lib/catalog/images";
 import { deleteImages } from "@/lib/media/delete-images";
+import MaterialPicker from "@/components/admin/MaterialPicker";
+import { joinMaterial, loadProductSettings, saveProductSettings, sameName, splitMaterial, useProductSettings } from "@/lib/catalog/product-settings";
 
 const DEFAULT_CATEGORIES = ["Anillos", "Collares", "Aretes", "Pulseras"];
 
@@ -52,10 +54,9 @@ export default function AdminPage() {
   const [token, setToken] = useState<string | null>(null);
   const [userName, setUserName] = useState(""); // nombre de la cuenta (migración 026)
   const [checking, setChecking] = useState(true);
+  const leaving = useRef(false); // cerrando sesión: se va al inicio, no al login
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [legacyMode, setLegacyMode] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [form, setForm] = useState<Form>(blank);
@@ -63,10 +64,15 @@ export default function AdminPage() {
   const [originalImages, setOriginalImages] = useState<string[]>([]); // imágenes que el producto ya tenía al empezar a editar
   const [savedVariants, setSavedVariants] = useState<{ id: string; images: string[] }[]>([]); // opciones guardadas al empezar a editar
   const [saving, setSaving] = useState(false);
+  const [typedMaterials, setTypedMaterials] = useState<string[]>([]); // materiales escritos a mano en este producto: se guardan en Ajustes al guardar
+  const { settings: ps } = useProductSettings();
   const [isRoot, setIsRoot] = useState(false);
   const [role, setRole] = useState<string | null>(null); // root | admin | viewer (migración 018); null = aún no se sabe o no existe
   const readOnly = role === "viewer"; // el visitante solo mira
   const [tab, setTab] = useState<AdminTab>("summary");
+  useEffect(() => {
+    if (tab === "panel") loadProductSettings(true); // trae materiales/paletas recién guardados en Ajustes
+  }, [tab]);
   const [catRows, setCatRows] = useState<Category[]>([]);
 
   // Categorías activas de la tabla (migración 004); si aún no existe, las de siempre.
@@ -173,8 +179,16 @@ export default function AdminPage() {
     if (readOnly && !["summary", "panel", "orders", "reviews", "sounds"].includes(tab)) setTab("summary");
   }, [readOnly, tab]);
 
+  // Sin sesión: al login (que devuelve aquí al entrar).
+  useEffect(() => {
+    if (checking || token || !supabase || leaving.current) return;
+    const here = window.location.pathname + window.location.search;
+    window.location.replace(`/login?next=${encodeURIComponent(here)}`);
+  }, [checking, token]);
+
   // Cerrar sesión y volver al inicio del sitio.
   const signOutAndGoHome = async () => {
+    leaving.current = true;
     try {
       await supabase?.auth.signOut();
     } finally {
@@ -193,30 +207,10 @@ export default function AdminPage() {
     );
   }
 
-  if (checking || (token && isAdmin === null)) {
+  if (checking || !token || isAdmin === null) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-gold-300" />
-      </div>
-    );
-  }
-
-  if (!token) {
-    return (
-      <div className="flex min-h-screen items-center justify-center p-6">
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const { error } = await supabase!.auth.signInWithPassword({ email, password });
-            if (error) toast.error("Credenciales incorrectas");
-          }}
-          className="w-full max-w-sm space-y-4 rounded-3xl border border-gold-400/20 bg-ink-900 p-8"
-        >
-          <h1 className="gold-text text-center font-serif text-3xl tracking-[0.2em]">CR JOYAS</h1>
-          <input className="input" type="email" placeholder="Correo" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input className="input" type="password" placeholder="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <button className="btn-gold w-full">Iniciar sesión</button>
-        </form>
       </div>
     );
   }
@@ -233,8 +227,19 @@ export default function AdminPage() {
     );
   }
 
+  const referencedImages = (f: Form) => new Set([...f.images, ...f.variants.flatMap((v) => v.images)]);
+  const photoPool = [...referencedImages(form)];
+
+  /** Quita una foto del producto y de todos los colores; se borra del servidor ya solo si nunca se guardó. */
+  const discardPhoto = (url: string) => {
+    setForm((f) => ({ ...f, images: f.images.filter((u) => u !== url), variants: f.variants.map((v) => ({ ...v, images: v.images.filter((u) => u !== url) })) }));
+    const wasSaved = originalImages.includes(url) || savedVariants.some((v) => v.images.includes(url));
+    if (!wasSaved) deleteImages([url], token);
+  };
+
   const startEdit = (p: Product) => {
     setEditingId(p.id);
+    setTypedMaterials([]);
     setOriginalImages(getImages(p));
     setSavedVariants((p.variants ?? []).map((v) => ({ id: v.id, images: v.images ?? [] })));
     setForm({
@@ -259,9 +264,9 @@ export default function AdminPage() {
 
   const cancelEdit = () => {
     // Las imágenes recién subidas que no se llegaron a guardar se borran de ImgBB.
-    deleteImages(form.images.filter((u) => !originalImages.includes(u)), token);
-    const savedPics = new Set(savedVariants.flatMap((v) => v.images));
-    deleteImages(form.variants.flatMap((v) => v.images).filter((u) => !savedPics.has(u)), token);
+    const savedAll = new Set([...originalImages, ...savedVariants.flatMap((v) => v.images)]);
+    deleteImages([...referencedImages(form)].filter((u) => !savedAll.has(u)), token);
+    setTypedMaterials([]);
     setOriginalImages([]);
     setSavedVariants([]);
     setEditingId(null);
@@ -325,10 +330,13 @@ export default function AdminPage() {
       return toast.error(missingColumn ? "Falta ejecutar una migración en Supabase (001 columna active, 005 columna images, 011 promociones, 019 opciones)." : error.message);
     }
     // Las imágenes que se quitaron del producto se borran de ImgBB para no llenar el servidor.
-    deleteImages(originalImages.filter((u) => !form.images.includes(u)), token);
-    // Fotos de opciones que se quitaron (de una opción o porque se borró la opción completa).
-    const keptPics = new Set(form.variants.flatMap((v) => v.images));
-    deleteImages(savedVariants.flatMap((v) => v.images).filter((u) => !keptPics.has(u)), token);
+    // Una foto puede estar en la galería y en varios colores: solo se borra si ya no la usa nadie.
+    const refs = referencedImages(form);
+    deleteImages([...originalImages, ...savedVariants.flatMap((v) => v.images)].filter((u, i, a) => a.indexOf(u) === i && !refs.has(u)), token);
+    // Materiales escritos a mano que aún no existían en Ajustes: se guardan para próximos productos.
+    const fresh = splitMaterial(form.material).filter((m) => typedMaterials.some((t) => sameName(t, m)) && !ps.materials.some((x) => sameName(x, m)));
+    if (fresh.length) saveProductSettings({ ...ps, materials: [...ps.materials, ...fresh] });
+    setTypedMaterials([]);
     setOriginalImages([]);
     setSavedVariants([]);
     toast.success(editingId ? "Cambios guardados ✓" : "Producto creado ✓");
@@ -422,14 +430,26 @@ export default function AdminPage() {
           <select className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
             {categories.map((c) => <option key={c} className="bg-ink-900">{c}</option>)}
           </select>
-          <input className="input" placeholder="Material (Oro 18k · Diamante)" value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} />
+          <MaterialPicker
+            options={ps.materials}
+            value={splitMaterial(form.material)}
+            onChange={(v) => setForm((f) => ({ ...f, material: joinMaterial(v) }))}
+            onCreate={(m) => setTypedMaterials((t) => (t.some((x) => sameName(x, m)) ? t : [...t, m]))}
+          />
+          <ImageManager
+            images={form.images}
+            onChange={(images) => setForm((f) => ({ ...f, images }))}
+            token={token}
+            onDiscard={discardPhoto}
+          />
           <VariantsEditor
             label={form.variantLabel}
             onLabel={(variantLabel) => setForm((f) => ({ ...f, variantLabel }))}
             variants={form.variants}
             onChange={(variants) => setForm((f) => ({ ...f, variants }))}
-            token={token}
-            savedImages={new Set(savedVariants.flatMap((v) => v.images))}
+            palettes={ps.palettes}
+            pool={photoPool}
+            onDeletePhoto={discardPhoto}
           />
           <div className="space-y-2 rounded-2xl border border-white/10 p-3">
             <p className="text-sm text-white/60">Promoción <span className="text-white/35">(opcional)</span></p>
@@ -445,15 +465,6 @@ export default function AdminPage() {
               </p>
             )}
           </div>
-          <ImageManager
-            images={form.images}
-            onChange={(images) => setForm((f) => ({ ...f, images }))}
-            token={token}
-            onDiscard={(url) => {
-              // Si la imagen es nueva (aún no guardada) se borra ya; si ya era del producto, se borra al guardar.
-              if (!originalImages.includes(url)) deleteImages([url], token);
-            }}
-          />
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/70">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} /> Destacado

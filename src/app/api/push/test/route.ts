@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     if (!dev) return NextResponse.json({ error: "Dispositivo no encontrado" }, { status: 404 });
     if (!dev.endpoint) return NextResponse.json({ error: "Ese dispositivo aún no activó las notificaciones" }, { status: 409 });
 
-    const r = await sendToDevices(sb, [dev], { title: "Notificación de prueba", body: "Si ves esto, este dispositivo recibirá los pedidos nuevos. ✅", url: "/admin?tab=orders", tag: "prueba" });
+    const r = await sendToDevices(sb, [dev], { title: "Notificación de prueba", body: "Si ves esto, este dispositivo recibirá los pedidos nuevos. ✅", url: "/dashboard/admin?tab=orders", tag: "prueba" });
     if (r.sent > 0) return NextResponse.json({ ok: true, ...r });
 
     const e = r.errors[0];

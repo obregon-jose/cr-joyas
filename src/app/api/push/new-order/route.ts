@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   const result = await sendToDevices(sb, devices, {
     title: `Nuevo pedido #${order.order_number}`,
     body: `${order.customer_name} · ${total}`,
-    url: "/admin?tab=orders",
+    url: "/dashboard/admin?tab=orders",
     tag: `pedido-${order.order_number}`,
   });
   return NextResponse.json({ ok: true, devices: devices.length, ...result });
