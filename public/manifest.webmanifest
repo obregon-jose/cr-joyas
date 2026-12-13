@@ -2,7 +2,7 @@
   "name": "CR Joyas",
   "short_name": "CR Joyas",
   "description": "Joyería fina: anillos, collares, aretes y pulseras.",
-  "start_url": "/",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
