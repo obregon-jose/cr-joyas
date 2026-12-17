@@ -146,6 +146,11 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
 
   const changeStatus = async (o: Row, next: Status) => {
     if (next === o.status) return;
+    if (next === "cancelado") {
+      const label = `#${o.order_number ?? ""} de ${o.customer_name}`.replace("# ", "");
+      const stock = ["pagado", "enviado", "entregado"].includes(o.status) ? "\n\nEl stock de sus piezas se devolverá al inventario." : "";
+      if (!confirm(`¿Cancelar el pedido ${label}?${stock}`)) return; // el selector del móvil vuelve solo al estado anterior
+    }
     setBusy(o.id);
     const { error } = await supabase!.from("orders").update({ status: next }).eq("id", o.id);
     setBusy(null);
