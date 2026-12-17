@@ -174,8 +174,8 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
 
   const remove = async (o: Row) => {
     const label = `#${o.order_number ?? ""} de ${o.customer_name}`.replace("# ", "");
-    const note = ["pagado", "enviado", "entregado"].includes(o.status) ? "\n\nEl stock de sus piezas se devolverá al inventario." : "";
-    if (!confirm(`¿Eliminar definitivamente el pedido ${label}? Esta acción no se puede deshacer.${note}`)) return;
+    if (o.status !== "cancelado") return toast.error("Solo se pueden eliminar pedidos cancelados. Cancela el pedido primero.");
+    if (!confirm(`¿Eliminar definitivamente el pedido ${label}? Esta acción no se puede deshacer.`)) return;
     setBusy(o.id);
     const { error } = await supabase!.rpc("delete_order", { p_id: o.id });
     setBusy(null);
@@ -427,8 +427,8 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
                     <div className="flex justify-end border-t border-white/5 pt-4">
                       <button
                         onClick={() => remove(o)}
-                        disabled={working}
-                        title="Eliminar pedido (solo root)"
+                        disabled={working || o.status !== "cancelado"}
+                        title={o.status === "cancelado" ? "Eliminar pedido (solo root)" : "Solo se pueden eliminar pedidos cancelados"}
                         className="inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-xs uppercase tracking-widest text-white/40 transition hover:border-rose-300/40 hover:text-rose-gold disabled:opacity-40"
                       >
                         <Trash2 className="h-4 w-4" /> Eliminar pedido
