@@ -80,7 +80,7 @@ type Props = {
 
 export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged }: Props) {
   const rows = orders as Row[];
-  const [status, setStatus] = useState<Status | "all">("all");
+  const [status, setStatus] = useState<Status | "all">("pendiente"); // lo urgente primero: al entrar se ven los pendientes
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["id"]>("all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null); // pedido con el detalle abierto
@@ -443,7 +443,7 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
 
         {visible.length === 0 && (
           <p className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-white/40">
-            {rows.length === 0 ? "Aún no hay pedidos." : "Ningún pedido coincide con los filtros."}
+            {rows.length === 0 ? "Aún no hay pedidos." : status === "pendiente" && !q.trim() && period === "all" ? "No hay pedidos pendientes. 🎉 Elige otro estado para ver el resto." : "Ningún pedido coincide con los filtros."}
           </p>
         )}
       </div>
