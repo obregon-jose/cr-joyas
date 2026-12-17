@@ -54,6 +54,7 @@ export default function AdminPage() {
   const [token, setToken] = useState<string | null>(null);
   const [userName, setUserName] = useState(""); // nombre de la cuenta (migración 026)
   const [checking, setChecking] = useState(true);
+  const expiredRef = useRef(false); // la sesión se cerró porque el token dejó de ser válido
   const leaving = useRef(false); // cerrando sesión: se va al inicio, no al login
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [legacyMode, setLegacyMode] = useState(false);
@@ -107,6 +108,8 @@ export default function AdminPage() {
     setProducts(((p.data as unknown[] | null) ?? []).map((x) => normalizeProduct(x, { keepInactive: true })));
     setOrders((o.data as Order[]) ?? []);
     setCatRows(c.error ? [] : ((c.data as Category[]) ?? []));
+    // Si alguna consulta falló por token vencido, se verifica la sesión de inmediato.
+    if ([p.error, o.error, c.error].some((e) => e && /jwt|expired/i.test(e.message ?? ""))) window.dispatchEvent(new Event("crj-auth-check"));
   }, []);
 
   useEffect(() => {
@@ -179,11 +182,44 @@ export default function AdminPage() {
     if (readOnly && !["summary", "panel", "orders", "reviews", "sounds"].includes(tab)) setTab("summary");
   }, [readOnly, tab]);
 
+  // Token inválido (vencido, revocado o sesión cerrada en otro lado): se cierra la sesión sola y se va al login.
+  // getUser() pregunta al servidor, así que detecta también una sesión revocada que el navegador aún cree válida.
+  useEffect(() => {
+    if (!token || !supabase) return;
+    let stopped = false;
+    const check = async () => {
+      if (stopped || leaving.current) return;
+      const { data, error } = await supabase!.auth.getUser();
+      if (stopped || leaving.current) return;
+      const status = (error as { status?: number } | null)?.status;
+      const invalid = (!error && !data.user) || (!!error && (status === 401 || status === 403 || /jwt|expired|invalid|session|not found/i.test(error.message)));
+      if (!invalid) return; // sin internet u otro fallo pasajero: no se cierra nada
+      expiredRef.current = true;
+      await supabase!.auth.signOut({ scope: "local" }).catch(() => {});
+      setToken(null); // por si el evento de cierre no llegó: el efecto de abajo manda al login
+    };
+    const onVisible = () => document.visibilityState === "visible" && check();
+    const timer = window.setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    window.addEventListener("crj-auth-check", check); // lo dispara load() si una consulta falla por token vencido
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      window.removeEventListener("crj-auth-check", check);
+    };
+  }, [token]);
+
   // Sin sesión: al login (que devuelve aquí al entrar).
   useEffect(() => {
     if (checking || token || !supabase || leaving.current) return;
     const here = window.location.pathname + window.location.search;
-    window.location.replace(`/login?next=${encodeURIComponent(here)}`);
+    if (expiredRef.current) toast.error("Tu sesión expiró. Inicia sesión de nuevo.");
+    window.location.replace(`/login?next=${encodeURIComponent(here)}${expiredRef.current ? "&expired=1" : ""}`);
   }, [checking, token]);
 
   // Cerrar sesión y volver al inicio del sitio.
