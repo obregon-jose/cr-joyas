@@ -226,7 +226,7 @@ export default function AdminPage() {
   const signOutAndGoHome = async () => {
     leaving.current = true;
     try {
-      await supabase?.auth.signOut();
+      await supabase?.auth.signOut({ scope: "local" }); // solo este dispositivo: el valor por defecto cierra la cuenta en todos
     } finally {
       window.location.assign("/");
     }
