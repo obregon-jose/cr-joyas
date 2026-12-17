@@ -6,7 +6,7 @@ import { toast } from "@/lib/ui/toast";
 import { supabase } from "@/lib/supabase";
 
 // Solo se aceptan rutas internas del panel: evita redirigir a otro sitio con ?next=
-const safeNext = (raw: string | null) => (raw && raw.startsWith("/admin") && !raw.startsWith("//") ? raw : "/admin");
+const safeNext = (raw: string | null) => (raw && raw.startsWith("/dashboard/admin") && !raw.startsWith("//") ? raw : "/dashboard/admin");
 
 export default function AdminLoginPage() {
   const [email, setEmail] = useState("");
