@@ -423,12 +423,12 @@ export default function OrdersPanel({ orders, brand, readOnly, isRoot, onChanged
                     )}
                   </div>
 
-                  {isRoot && !readOnly && (
+                  {isRoot && !readOnly && o.status === "cancelado" && (
                     <div className="flex justify-end border-t border-white/5 pt-4">
                       <button
                         onClick={() => remove(o)}
-                        disabled={working || o.status !== "cancelado"}
-                        title={o.status === "cancelado" ? "Eliminar pedido (solo root)" : "Solo se pueden eliminar pedidos cancelados"}
+                        disabled={working}
+                        title="Eliminar pedido (solo root)"
                         className="inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-xs uppercase tracking-widest text-white/40 transition hover:border-rose-300/40 hover:text-rose-gold disabled:opacity-40"
                       >
                         <Trash2 className="h-4 w-4" /> Eliminar pedido
