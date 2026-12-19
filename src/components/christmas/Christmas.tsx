@@ -84,41 +84,6 @@ export default function Christmas() {
     <>
       {snow && <Snow calm={!!reduce} />}
 
-      {/* Interruptor de nieve, sobre el botón de WhatsApp */}
-        {/*<div className="fixed bottom-24 left-6 z-40">
-           <AnimatePresence>
-            {hint && (
-              <motion.span
-                initial={{ opacity: 0, x: -6 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0 }}
-                role="status"
-                className="pointer-events-none absolute left-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-gold-300/30 bg-ink-900/95 px-3 py-1.5 text-xs text-white/80 shadow-lg"
-              >
-                {snow ? "Nieve activada" : "Nieve apagada"}
-              </motion.span>
-            )}
-          </AnimatePresence> 
-          <motion.button
-            type="button"
-            onClick={toggleSnow}
-            aria-pressed={snow}
-            aria-label={snow ? "Apagar la nieve" : "Encender la nieve"}
-            title={snow ? "Apagar la nieve" : "Encender la nieve"}
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 4.4, type: "spring" }}
-            whileTap={{ scale: 0.92 }}
-            className={`flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition-colors ${
-              snow
-                ? "border-gold-300/50 bg-ink-900/80 text-gold-200 shadow-[0_0_20px_rgba(233,200,92,0.25)]"
-                : "border-white/15 bg-ink-900/80 text-white/45 hover:text-gold-200"
-            }`}
-          >
-            <Snowflake className="h-5 w-5" />
-          </motion.button>
-        </div>*/}
-
       {/* Saludo con cuenta regresiva */}
       <AnimatePresence>
         {hello && (
