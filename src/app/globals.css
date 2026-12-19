@@ -8,11 +8,12 @@
 
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%; /* el celular no agranda el texto solo al girar la pantalla */
+  text-size-adjust: 100%;
 }
 
 body {
   @apply bg-ink-950 text-white font-sans antialiased;
-  overflow-x: hidden;
 }
 
 ::selection {
@@ -78,7 +79,7 @@ body {
 .grain::before {
   content: "";
   position: fixed;
-  inset: -50%;
+  inset: 0; /* antes -50%: una capa fija del doble de ancho hace que el celular amplíe la vista y deje mover la pantalla */
   pointer-events: none;
   z-index: 60;
   opacity: 0.05;
@@ -98,5 +99,16 @@ body {
   select,
   textarea {
     font-size: 16px !important;
+  }
+}
+
+/* Quien pide "reducir movimiento" en su sistema no ve desplazamientos suaves ni brillos que se mueven */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .gold-text,
+  .animate-twinkle {
+    animation: none !important;
   }
 }

@@ -40,10 +40,10 @@ export default function Hero() {
 
   return (
     <section id="inicio" ref={ref} className="relative flex min-h-[100svh] items-center overflow-hidden">
-      <motion.div style={{ y: imgY, scale: imgScale }} className="absolute inset-0 will-change-transform">
+      <motion.div style={{ y: imgY, scale: imgScale }} className={`absolute inset-0 ${parallax ? "will-change-transform" : ""}`}>
         <SafeImage
           src={site.hero_image}
-          alt="Joyería de lujo"
+          alt=""
           className="h-full w-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/80 to-ink-950/20" />
@@ -67,20 +67,20 @@ export default function Hero() {
       </motion.svg>
       )}
 
-      {sparkles.map((s, i) => (
+      {!reduce && sparkles.map((s, i) => (
         <span
           key={i}
-          className="absolute animate-twinkle rounded-full bg-gold-200"
+          className={`absolute animate-twinkle rounded-full bg-gold-200 ${i >= 8 ? "hidden sm:block" : ""}`}
           style={{ left: s.left, top: s.top, width: s.size, height: s.size, animationDelay: `${s.delay}s`, boxShadow: "0 0 12px #f5df8f" }}
         />
       ))}
 
-      <motion.div style={{ y: textY, opacity }} className="relative z-10 will-change-transform mx-auto w-full max-w-7xl px-6 pt-24">
+      <motion.div style={{ y: textY, opacity }} className={`relative z-10 mx-auto w-full max-w-7xl px-6 pt-24 ${parallax ? "will-change-transform" : ""}`}>
         <motion.p
-          initial={{ opacity: 0, letterSpacing: "0.1em" }}
-          animate={{ opacity: 1, letterSpacing: "0.45em" }}
+          initial={reduce ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={{ delay: 2.4, duration: 1.4 }}
-          className="eyebrow mb-8 flex items-center gap-3"
+          className="eyebrow mb-8 flex items-center gap-3 !tracking-[0.45em]"
         >
           <Sparkles className="h-4 w-4" /> {site.hero_eyebrow}
         </motion.p>
@@ -90,7 +90,7 @@ export default function Hero() {
             <span key={i} className="mr-4 inline-block overflow-hidden align-bottom">
               <motion.span
                 className={`inline-block ${w.gold ? "gold-text italic" : ""}`}
-                initial={{ y: "110%", rotate: 6 }}
+                initial={reduce ? false : { y: "110%", rotate: 6 }}
                 animate={{ y: 0, rotate: 0 }}
                 transition={{ delay: 2.5 + i * 0.12, duration: 1, ease: [0.22, 1, 0.36, 1] }}
               >
@@ -101,7 +101,7 @@ export default function Hero() {
         </h1>
 
         <motion.p
-          initial={{ opacity: 0, y: 20 }}
+          initial={reduce ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 3.3, duration: 1 }}
           className="mt-8 max-w-xl text-base leading-relaxed text-white/70 md:text-lg"
@@ -110,7 +110,7 @@ export default function Hero() {
         </motion.p>
 
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={reduce ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 3.5, duration: 1 }}
           className="mt-12 flex flex-wrap gap-4"
