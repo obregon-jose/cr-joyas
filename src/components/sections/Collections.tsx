@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import Reveal from "@/components/ui/Reveal";
 import SafeImage from "@/components/ui/SafeImage";
@@ -37,14 +37,14 @@ const LAYOUTS: { span: string; size: Size }[][] = [
 const STYLE: Record<Size, { pad: string; tag: string; name: string; arrow: string; icon: string }> = {
   big: {
     pad: "p-3 sm:p-5 md:p-8",
-    tag: "mb-1 text-[8px] tracking-[0.18em] sm:mb-2 sm:text-[10px] md:text-xs md:tracking-[0.3em]",
+    tag: "mb-1 text-[10px] tracking-[0.2em] sm:mb-2 md:text-xs md:tracking-[0.3em]",
     name: "text-2xl sm:text-4xl md:text-5xl",
     arrow: "h-8 w-8 sm:h-11 sm:w-11 md:h-14 md:w-14",
     icon: "h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6",
   },
   wide: {
     pad: "p-3 sm:p-5 md:p-8",
-    tag: "mb-0.5 text-[8px] tracking-[0.18em] sm:mb-2 sm:text-[10px] md:text-xs md:tracking-[0.3em]",
+    tag: "mb-0.5 text-[10px] tracking-[0.2em] sm:mb-2 md:text-xs md:tracking-[0.3em]",
     name: "text-lg sm:text-3xl md:text-5xl",
     arrow: "h-7 w-7 sm:h-11 sm:w-11 md:h-14 md:w-14",
     icon: "h-3.5 w-3.5 sm:h-5 sm:w-5 md:h-6 md:w-6",
@@ -52,7 +52,7 @@ const STYLE: Record<Size, { pad: string; tag: string; name: string; arrow: strin
   small: {
     pad: "p-2 sm:p-4 lg:p-6",
     tag: "hidden lg:mb-2 lg:block lg:text-xs lg:tracking-[0.3em]",
-    name: "text-[12px] leading-tight sm:text-xl lg:text-3xl xl:text-4xl",
+    name: "line-clamp-2 break-words text-sm leading-tight sm:text-xl lg:text-3xl xl:text-4xl",
     arrow: "h-6 w-6 sm:h-9 sm:w-9 lg:h-12 lg:w-12",
     icon: "h-3 w-3 sm:h-4 sm:w-4 lg:h-5 lg:w-5",
   },
@@ -82,6 +82,10 @@ function reshuffle(cur: { slots: string[]; queue: string[] }) {
 
 export default function Collections({ onPick }: { onPick: (c: string) => void }) {
   const all = useCollections();
+  const reduce = useReducedMotion();
+  const [sectionEl, setSectionEl] = useState<HTMLElement | null>(null); // la sección aparece cuando ya hay colecciones, por eso no es un ref fijo
+  const [inView, setInView] = useState(false); // la sección está (o está por estar) en pantalla
+  const [paused, setPaused] = useState(false); // el visitante está mirando o usando las tarjetas: no se mueve nada
   const shownCount = Math.min(MAX_VISIBLE, all.length);
 
   // Los recuadros son fijos; lo que se mueve son las colecciones.
@@ -96,24 +100,41 @@ export default function Collections({ onPick }: { onPick: (c: string) => void })
     setTick(0);
   }, [initial]);
 
-  // La rotación corre siempre (es un desvanecido suave, sin movimiento), aunque el sistema tenga "reducir animaciones".
+  // Se sabe cuándo la sección está cerca de la pantalla (con un margen para precargar a tiempo).
   useEffect(() => {
-    if (all.length < 2) return;
+    const el = sectionEl;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setInView(true); // navegador muy viejo: sin detección, funciona como antes
+      return;
+    }
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { rootMargin: "300px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [sectionEl]);
+
+  // La rotación es un desvanecido suave (sin movimiento), aunque el sistema tenga "reducir animaciones".
+  // Solo corre con la sección a la vista y sin que el visitante la esté mirando de cerca, para no cambiarle una tarjeta
+  // justo cuando va a tocarla.
+  useEffect(() => {
+    if (all.length < 2 || !inView || paused) return;
     const t = setInterval(() => {
       if (document.visibilityState === "visible") setTick((n) => n + 1);
     }, ROTATE_MS);
     return () => clearInterval(t);
-  }, [all.length]);
+  }, [all.length, inView, paused]);
 
-  // Precarga (y decodifica) todas las imágenes: así, cuando una colección entra, ya está lista y no hay parpadeo.
+  // Precarga (y decodifica) las imágenes cuando la sección se acerca: así, cuando una colección entra, ya está lista y no hay
+  // parpadeo, y quien no llega hasta aquí no gasta datos.
   useEffect(() => {
+    if (!inView) return;
     all.forEach((c) => {
       if (!c.img) return;
       const im = new Image();
       im.src = c.img;
       im.decode?.().catch(() => {});
     });
-  }, [all]);
+  }, [all, inView]);
 
   useEffect(() => {
     if (tick === 0) return;
@@ -127,16 +148,22 @@ export default function Collections({ onPick }: { onPick: (c: string) => void })
   if (visible.length === 0) return null;
 
   return (
-    <section id="colecciones" className="mx-auto max-w-7xl px-4 py-24 sm:px-6 sm:py-28">
+    <section id="colecciones" ref={setSectionEl} className="mx-auto max-w-7xl px-4 py-24 sm:px-6 sm:py-28">
       <Reveal className="mb-12 text-center sm:mb-16">
         <p className="eyebrow mb-4">Colecciones</p>
         <h2 className="section-title">
-          Una esencia,  <span className="gold-text italic">infinitas posibilidades.</span>
+          Una esencia, <span className="gold-text italic">infinitas posibilidades.</span>
         </h2>
       </Reveal>
 
       {/* En celular el conjunto es un cuadrado perfecto: así el recuadro de arriba a la derecha (2 columnas × 1 fila) también es cuadrado. */}
-      <div className="grid aspect-square grid-cols-4 grid-rows-2 gap-2 sm:aspect-auto sm:h-[620px] sm:gap-4 md:h-[780px]">
+      <div
+        className="grid aspect-square grid-cols-4 grid-rows-2 gap-2 sm:aspect-auto sm:h-[620px] sm:gap-4 md:h-[780px]"
+        onPointerEnter={(e) => e.pointerType === "mouse" && setPaused(true)}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={() => setPaused(false)}
+      >
         {visible.map((c, i) => {
           const slot = layout[i];
           const s = STYLE[slot.size];
@@ -150,12 +177,12 @@ export default function Collections({ onPick }: { onPick: (c: string) => void })
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.9, ease: "easeInOut" }}
-                  whileHover="hover"
-                  className="group absolute inset-0 block overflow-hidden rounded-2xl sm:rounded-3xl"
+                  transition={{ duration: 0.9, ease: "easeInOut", delay: reduce ? 0 : i * 0.18 }} // las tarjetas cambian en cascada, no todas de golpe
+                  whileHover={reduce ? undefined : "hover"}
+                  className="group absolute inset-0 block overflow-hidden rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-gold-300 sm:rounded-3xl"
                 >
                   <motion.div variants={{ hover: { scale: 1.06 } }} initial={{ scale: 1 }} transition={{ duration: 1.2 }} className="absolute inset-0">
-                    <SafeImage src={c.img} alt={c.name} className="h-full w-full object-cover" />
+                    <SafeImage src={c.img} alt="" className="h-full w-full object-cover" /> {/* el nombre ya está en el título de la tarjeta */}
                   </motion.div>
 
                   <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/20 to-transparent opacity-90" />
